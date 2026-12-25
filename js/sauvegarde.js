@@ -131,7 +131,7 @@
     if (!m || somme(m[2]) !== m[1]) return null;
     try { const b = atob(m[2]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return ouvrir(JSON.parse(new TextDecoder().decode(u))); } catch (e) { return null; }
   }
-  const options = Object.assign({ son: true, lot: 1 }, lire(CLE_OPT) || {});
+  const options = Object.assign({ son: true, silencieux: false, vibre: true, lot: 1 }, lire(CLE_OPT) || {});
   function option(k, v) { options[k] = v; poser(CLE_OPT, options); }
 
   TT.S = { charger, sauver, secours, deCote, place, rang, reserves, autreFenetre, adopter, accord: function (t) { if (arguments.length) { accord = t; if (t === null) envois = []; } return accord; }, brancher, revenir, coder, decoder, etat, options, option };

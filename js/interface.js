@@ -1,10 +1,10 @@
 /* Interface : onglets, cartes, feuille du menu, boucle de jeu. */
 (function (racine) {
   'use strict';
-  const TT = racine.TT || {}, M = TT.M, J = TT.J, F = TT.F, Scene = TT.Scene, Son = TT.Son, S = TT.S;
-  const VERSION = '2.5';
+  const TT = racine.TT || {}, M = TT.M, J = TT.J, F = TT.F, Scene = TT.Scene, Son = TT.Son, S = TT.S, Toucher = TT.Toucher;
+  const VERSION = '2.6';
   const $ = id => document.getElementById(id);
-  if (!M || !J || !F || !Scene || !Son || !S || !TT.migrer || !TT.JALONS || !TT.JALONS.length) { // un fichier manque (réseau) : ne rien lancer, donc ne rien écrire
+  if (!M || !J || !F || !Scene || !Son || !Toucher || !S || !TT.migrer || !TT.JALONS || !TT.JALONS.length) { // un fichier manque (réseau) : ne rien lancer, donc ne rien écrire
     const p = document.createElement('p'), b = document.createElement('button'); p.textContent = 'Le jeu ne s’est pas chargé en entier. Ta partie est intacte.'; b.textContent = 'Recharger'; b.className = 'btn plein'; b.type = 'button'; b.addEventListener('click', () => location.reload());
     const c = document.createElement('section'); c.className = 'carte'; p.style.marginBottom = '12px'; c.append(p, b); $('contenu').append(c); return;
   }
@@ -34,7 +34,7 @@
     o = o || {}; const a = el('span'), b = el('small'), n = el('button', { type: 'button', class: 'btn ' + classe, 'aria-label': o.label }, a, o.deux ? b : null);
     let att1 = 0, rep = 0, repete = false;
     const stop = () => { clearTimeout(att1); clearInterval(rep); att1 = rep = 0; };
-    const agir = premier => { const ok = action(); if (ok === false || ok === 0) { stop(); if (premier) { n.classList.remove('refus'); void n.offsetWidth; n.classList.add('refus'); Son.vide(); } } else maj(true); return ok; };
+    const agir = premier => { const ok = action(); if (ok === false || ok === 0) { stop(); if (premier) { n.classList.remove('refus'); void n.offsetWidth; n.classList.add('refus'); Son.vide(); } } else { if (premier) Toucher.coup(); maj(true); } return ok; };
     n.addEventListener('click', () => { if (repete) { repete = false; return; } agir(true); });
     if (o.repete) {
       n.addEventListener('pointerdown', e => { repete = false; stop(); if (e.button || !s.aides) return; att1 = setTimeout(() => { repete = true; const ok = agir(true); if (ok !== false && ok !== 0) rep = setInterval(() => { if (!n.isConnected) return stop(); agir(false); }, o.repete === true ? 90 : o.repete); }, 380); }); // le premier achat part tout de suite : un appui n'est jamais perdu
@@ -43,7 +43,30 @@
     }
     n.dire = (x, y) => { txt(a, x); if (o.deux) txt(b, y || ''); };
     n.possible = p => att(n, 'aria-disabled', !p);
-    return n;
+    return Toucher.poser(n);
+  }
+  /* Bouton que l'on martèle. Chaque doigt compte quand il se relève, même à deux pouces qui se chevauchent, même s'il a un peu glissé : dans ces deux cas, le navigateur n'envoie pas de clic et l'appui se perdait.
+     action(x) : un appui, x étant l'endroit touché · tenir(x) : répété dix fois par seconde tant qu'un doigt reste posé, seulement avec les aides. */
+  function rafale(classe, action, tenir) {
+    const a = el('span'), b = el('small'), n = el('button', { type: 'button', class: 'btn rafale ' + classe }, a, b), doigts = new Map(), FINS = ['pointerup', 'pointercancel']; let vu = 0, tenu = null, rep = 0;
+    const lacher = () => { clearInterval(rep); rep = 0; tenu = null; n.tenu = false; };
+    const agir = x => { if (action(x) === false) { n.classList.remove('refus'); void n.offsetWidth; n.classList.add('refus'); Son.vide(); } maj(true); };
+    const lever = e => { const d = doigts.get(e.pointerId); if (!d) return null; vu = Date.now(); clearTimeout(d.att); doigts.delete(e.pointerId); cl(n, 'enfonce', doigts.size > 0); if (!doigts.size) FINS.forEach(k => document.removeEventListener(k, fin)); return d; };
+    const pas = () => { const d = doigts.get(tenu); if (!d || !n.offsetParent || !s.aides || document.hidden) return lacher(); tenir(d.x); maj(true); };
+    const finir = (e, compte) => { // un doigt s'en va ; s'il tenait la récolte, un autre doigt resté posé la continue
+      const d = lever(e); if (!d) return; if (tenu === e.pointerId) { const autre = [...doigts].find(x => x[1].long); if (autre) tenu = autre[0]; else lacher(); maj(true); return; }
+      if (!compte || d.long || Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 60) return; if (tenu !== null) { tenir(e.clientX); maj(true); } else agir(e.clientX);
+    };
+    const fin = e => finir(e, e.type === 'pointerup');
+    n.addEventListener('pointerdown', e => {
+      if (e.button) return; const id = e.pointerId, d = { x: e.clientX, y: e.clientY, att: 0, long: false }; lever(e); vu = Date.now(); doigts.set(id, d); cl(n, 'enfonce', true); FINS.forEach(k => document.addEventListener(k, fin)); // sur la page entière : une souris relâchée hors du bouton ne le préviendrait pas
+      if (tenir && s.aides) d.att = setTimeout(() => { if (!doigts.has(id)) return; d.long = true; if (tenu !== null) return; tenu = id; n.tenu = true; rep = setInterval(pas, 100); pas(); }, 380);
+    });
+    n.addEventListener('pointermove', e => { const d = doigts.get(e.pointerId); if (d && !d.long && Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 60) clearTimeout(d.att); });
+    n.addEventListener('click', () => { if (Date.now() - vu < 700) return; const r = n.getBoundingClientRect(); agir(r.left + r.width / 2); }); // clavier et lecteur d'écran : aucun doigt juste avant
+    n.addEventListener('contextmenu', e => e.preventDefault());
+    n.dire = (x, y) => { txt(a, x); txt(b, y || ''); };
+    return Toucher.poser(n, true);
   }
   function carte(titre, aide, id) {
     const val = el('span', { class: 'val' }), corps = el('div'), h = el('h2', null, titre), n = el('section', { class: 'carte', id: id ? 'carte-' + id : null });
@@ -186,11 +209,26 @@
       if (x === 'actif') z = s.essaim.pos > 0 ? ['L’essaim réfléchit.', 'bon'] : ['Tout le monde travaille, aucun cadeau en vue.', '']; if (x === 'eteint' && s.phase === 3) z = ['Éteint. Un projet permet de le rallumer.', 'mal']; else if (x === 'eteint') z = ['Éteint : il n’y a plus de courant.', 'mal']; if (!s.aides) z = [SEC[x], z[1]]; // l'original ne donne que l'état
       txt(et, z[0] + (/[.]$/.test(z[0]) ? '' : '.')); et.className = 'note ' + z[1]; montrer(re, x === 'desordre'); re.dire('Synchroniser l’essaim', '5 000 d’intuition'); re.possible(s.intu >= 5000); montrer(di, x === 'ennui'); di.dire('Distraire l’essaim', ent(s.essaim.cout) + ' de créativité'); di.possible(s.crea >= s.essaim.cout);
     }]);
-    const u = carte('Puces quantiques', 'Les puces oscillent. Récolte quand les barres sont au-dessus de la ligne : plus elles sont hautes, plus tu gagnes d’opérations, même un peu au-delà de la mémoire. ' + (s.aides ? 'Au-dessous de la ligne, une récolte te coûte des opérations.' : 'Au mauvais moment, une récolte te coûte des opérations.'), 'puces');
-    const cel = el('div', { class: 'puces', 'aria-hidden': 'true' }), bs = []; let dit = '\u00a0', quand = 0; // sans les aides, le gain ne se voit qu'après l'appui, puis s'efface, comme dans l'original
-    const rec = bouton('plein haut', () => { quand = Date.now(); if (!s.quant) { dit = 'il faut des puces quantiques'; return false; } const g = M.quantique(s); dit = signe(g) + ' opérations'; if (g > 0) Son.achat(); else Son.defaite(); return true; }, { deux: true });
-    u.corps.append(cel, rec);
-    v.push([u.n, () => { montrer(u.n, s.quantOn && (s.quant > 0 || !s.aides)); if (!s.aides) { rec.dire('Récolter', Date.now() - quand < 10000 ? dit : '\u00a0'); return; } const g = M.quantNet(s); rec.dire(g >= 0 ? 'Récolter' : 'Récolter à perte', signe(g) + ' opérations'); cl(rec, 'rouge', g < 0); }, () => {
+    const u = carte('Puces quantiques', 'Les puces oscillent. Récolte quand les barres sont au-dessus de la ligne : plus elles sont hautes, plus tu gagnes d’opérations, même un peu au-delà de la mémoire. ' + (s.aides ? 'Au-dessous de la ligne, une récolte te coûte des opérations. Garde le doigt posé sur « Récolter » : la récolte continue toute seule, et s’arrête d’elle-même quand elle coûterait.' : 'Au mauvais moment, une récolte te coûte des opérations.'), 'puces');
+    const cel = el('div', { class: 'puces', 'aria-hidden': 'true' }), envols = el('div', { class: 'envols', 'aria-hidden': 'true' }), bs = []; let dit = '\u00a0', quand = 0, serie = { n: 0, gain: 0, t: 0 }; // sans les aides, le gain ne se voit qu'après l'appui, puis s'efface, comme dans l'original
+    const oB = barre(), oT = el('span'), ou = el('p', { class: 'note une' }), se = el('p', { class: 'note une serie' });
+    const recolter = x => { // une série réunit les récoltes que moins de trois secondes séparent
+      quand = Date.now(); if (!s.quant) { dit = 'il faut des puces quantiques'; return false; } if (quand - serie.t > 3000) serie = { n: 0, gain: 0, t: 0 };
+      const haut = M.quantSomme(s) / s.quant, net = M.quantNet(s), g = M.quantique(s); dit = signe(g) + ' opérations'; serie.n++; serie.gain += net; serie.t = quand;
+      if (g > 0) Son.recolte(haut); else Son.defaite(); Toucher.coup(g > 0 ? 12 : 40);
+      cel.classList.remove('pris'); void cel.offsetWidth; cel.classList.add('pris'); if (envols.childElementCount > 7) envols.firstChild.remove();
+      const v = s.aides ? net : g, z = envols.getBoundingClientRect(), n = el('b', { class: v > 0 ? null : 'mal', style: 'left:' + Math.round(M.borne(x - z.left, 34, Math.max(34, z.width - 34))) + 'px' }, signe(v)); envols.append(n); setTimeout(() => n.remove(), 700); return true;
+    };
+    const rec = rafale('plein haut', recolter, x => { if (M.quantGain(s) > 0) recolter(x); else if (serie.n && Date.now() - serie.t < 3000) serie.t = Date.now(); }); // doigt gardé posé : jamais de récolte à perte, on attend que les barres remontent
+    u.corps.append(el('div', { class: 'jauge ops' }, el('span', null, 'Opérations'), oB, oT), ou, el('div', { class: 'zone' }, cel, envols), se, rec);
+    v.push([u.n, () => {
+      const la = s.quantOn && (s.quant > 0 || !s.aides); montrer(u.n, la); if (!la) return;
+      const max = M.opsMax(s), c = s.aides ? cible() : null; txt(oT, (s.ops < 0 ? '−' : '') + ent(Math.abs(s.ops))); cl(oT, 'mal', s.ops < 0); oB.maj(s.ops / Math.max(1, c && !c.ok ? c.ops : max), s.ops > max ? 'bon' : '');
+      txt(ou, !c ? 'sur ' + ent(max) + ' de mémoire' : c.ok ? 'À payer vite : « ' + c.nom + ' »' : 'Encore ' + ent(c.ops - s.ops) + ' pour « ' + c.nom + ' »'); cl(ou, 'bon', !!(c && c.ok));
+      const vif = serie.n > 0 && Date.now() - serie.t < 10000; txt(se, vif ? ent(serie.n) + pl(serie.n, ' récolte') + (s.aides ? ', ' + signe(serie.gain) + ' opérations' : pl(serie.n, ' comptée')) : s.aides ? 'Garde le doigt posé : récolte continue.' : s.quant ? 'Chaque appui compte, même à deux pouces.' : '\u00a0'); cl(se, 'vif', vif);
+      if (!s.aides) { rec.dire('Récolter', Date.now() - quand < 10000 ? dit : '\u00a0'); return; }
+      const g = M.quantNet(s), gagne = M.quantGain(s) > 0; rec.dire(rec.tenu ? gagne ? 'Récolte en continu' : 'En attente' : g >= 0 ? 'Récolter' : 'Récolter à perte', rec.tenu && !gagne ? 'les barres sont trop basses' : signe(g) + ' opérations'); cl(rec, 'rouge', g < 0 && !rec.tenu);
+    }, () => {
       if (!s.quant) return; while (bs.length < s.quant) { const x = el('b'); bs.push(x); cel.append(el('i', null, x)); } while (bs.length > s.quant) bs.pop().parentNode.remove();
       for (let i = 0; i < s.quant; i++) { const x = M.puce(s, i), y = s.aides ? x : Math.max(0, x); bs[i].style.transform = 'scaleY(' + (-y).toFixed(3) + ')'; cl(bs[i], 'pos', y > 0); }
     }]);
@@ -211,10 +249,10 @@
       noeuds.forEach((x, id) => { if (!ids.has(id)) { x.n.remove(); noeuds.delete(id); } });
       liste.forEach((p, i) => {
         let x = noeuds.get(p.id);
-        if (!x) { // toute la carte est un seul bouton
+        if (!x) { // toute la carte est un seul bouton. Sur iPhone, la liste change juste après le clic : l'interrupteur doit être encore là pour vibrer
           const h = el('h3'), c = el('span', { class: 'payer' }), nt = el('p', { class: 'note', hidden: true });
-          const n = el('button', { type: 'button', id: 'carte-' + p.id, class: 'projet' + (p.fort ? ' fort' : '') + (p.fin ? ' final' : ''), onclick: e => { const t = Date.now(); if (p.fin ? t - x.ne < 500 : t - achete < 500 && Math.hypot(e.clientX - ou[0], e.clientY - ou[1]) < 48) return; if (J.acheter(s, p.id)) { achete = t; ou = [e.clientX, e.clientY]; maj(true); } else { n.classList.remove('refus'); void n.offsetWidth; n.classList.add('refus'); Son.vide(); } } }, h, el('p', null, p.txt), c, nt);
-          x = { n, h, c, nt, ne: Date.now() }; noeuds.set(p.id, x); // ne : un double appui sur un message ne doit pas répondre au suivant, qui arrive à la même place
+          const n = el('button', { type: 'button', id: 'carte-' + p.id, class: 'projet' + (p.fort ? ' fort' : '') + (p.fin ? ' final' : ''), onclick: e => { const t = Date.now(); if (p.fin ? t - x.ne < 500 : t - achete < 500 && Math.hypot(e.clientX - ou[0], e.clientY - ou[1]) < 48) return; if (J.acheter(s, p.id)) { achete = t; ou = [e.clientX, e.clientY]; Toucher.coup(); if (Toucher.iphone) setTimeout(() => maj(true)); else maj(true); } else { n.classList.remove('refus'); void n.offsetWidth; n.classList.add('refus'); Son.vide(); } } }, h, el('p', null, p.txt), c, nt);
+          Toucher.poser(n); x = { n, h, c, nt, ne: Date.now() }; noeuds.set(p.id, x); // ne : un double appui sur un message ne doit pas répondre au suivant, qui arrive à la même place
         }
         if (boite.children[i] !== x.n) boite.insertBefore(x.n, boite.children[i] || null);
         const co = p.cout(s), ok = J.abordable(s, p), petit = p.fin && (co.ops || 0) < 2 && !co.crea, l = Object.keys(co).map(k => RES[k](co[k])); txt(x.h, J.nom(s, p)); cl(x.n, 'pret', ok); att(x.n, 'aria-disabled', !ok);
@@ -224,6 +262,15 @@
       montrer(rien, !liste.length || s.fin > 8 && !liste.some(p => p.fin)); txt(rien, s.fin >= 14 ? '' : s.fin ? 'Un instant.' : s.aides ? 'Rien de neuf pour l’instant. Les idées viennent en produisant.' : 'Rien pour l’instant.'); if (s.fin >= 14) montrer(rien, false);
       const f = J.LISTE.filter(p => s.fait[p.id] && !p.fin), cle = f.reduce((a, p) => a + s.fait[p.id], 0) + ':' + !!s.fin; if (cle !== nf) { nf = cle; montrer(faits, f.length > 0 && !s.fin); txt(som, 'Terminés (' + f.length + ')'); ul.replaceChildren(...f.reverse().map(p => el('li', null, (p.bilan || J.nom(s, p)) + (p.encore ? ' ×' + s.fait[p.id] : '')))); }
     }], [faits, () => {}]];
+  }
+  const SURPLUS = [0, 4000, 4000, 4000, 4000, 8000, 15000, 15000, 18000]; // opérations que l'on peut garder au-delà de la mémoire selon le nombre de puces, mesurées à dix récoltes par seconde
+  function cible() { // avec les aides : le projet que des récoltes peuvent débloquer, c'est-à-dire le moins cher de ceux à qui il ne manque que des opérations ; ou celui que l'on ne peut payer qu'au-delà de la mémoire, donc tout de suite
+    let c = null; const max = M.opsMax(s), plafond = max + SURPLUS[Math.min(8, s.quant)];
+    for (const p of J.visibles(s)) {
+      const co = p.cout(s); if (!co.ops || p.rien) continue; if (J.abordable(s, p)) { if (co.ops > max) return { ok: true, nom: J.nom(s, p) }; continue; }
+      if (co.ops <= plafond && !Object.keys(co).some(k => k !== 'ops' && J.manque(s, k, co[k])) && (!c || co.ops < c.ops)) c = { ok: false, ops: co.ops, nom: J.nom(s, p) };
+    }
+    return c;
   }
   function attente(co) { // ce qui manque et, si possible, dans combien de temps
     const l = Object.keys(co).filter(k => J.manque(s, k, co[k])); if (!l.length) return '';
@@ -479,16 +526,18 @@
   $('voile').addEventListener('click', lu(600, fermerFeuille));
   document.addEventListener('keydown', e => {
     const f = $('feuille'); if (f.hidden) return; if (e.key === 'Escape') { fermerFeuille(); return; }
-    if (e.key === 'Tab') { const x = [...f.querySelectorAll('button, textarea, input, summary')].filter(n => n.offsetParent); if (!x.length) return; const a = x[0], b = x[x.length - 1]; if (e.shiftKey && (document.activeElement === a || document.activeElement === f)) { e.preventDefault(); b.focus(); } else if (!e.shiftKey && document.activeElement === b) { e.preventDefault(); a.focus(); } }
+    if (e.key === 'Tab') { const x = [...f.querySelectorAll('button, textarea, input, summary')].filter(n => n.offsetParent && n.tabIndex >= 0); if (!x.length) return; const a = x[0], b = x[x.length - 1]; if (e.shiftKey && (document.activeElement === a || document.activeElement === f)) { e.preventDefault(); b.focus(); } else if (!e.shiftKey && document.activeElement === b) { e.preventDefault(); a.focus(); } }
   });
   function copier(t, retourMsg, montre) { // montre : texte à afficher si la copie est refusée et qu'il n'est pas déjà à l'écran
     const ok = () => txt(retourMsg, 'Copié.'), ko = () => { txt(retourMsg, montre ? 'Copie refusée ici. À sélectionner : ' + montre : 'Copie impossible ici : sélectionne le texte et copie-le.'); if (montre) retourMsg.classList.add('selection'); };
     try { navigator.clipboard.writeText(t).then(ok, ko); } catch (e) { ko(); }
   }
   $('menu').addEventListener('click', () => {
-    const lien = (t, f) => el('button', { type: 'button', class: 'lien', onclick: f }, t), son = inter('Sons', () => S.options.son, b => { S.option('son', b); Son.regler(b, true); if (b) setTimeout(() => Son.achat(), 150); }); son.maj();
+    const lien = (t, f) => el('button', { type: 'button', class: 'lien', onclick: f }, t), son = inter('Sons', () => S.options.son, b => { S.option('son', b); Son.regler(b, true); if (b) setTimeout(() => Son.achat(), 150); montrer(sil, b); }); son.maj();
+    const interSil = inter('Sons même en mode Silencieux', () => S.options.silencieux, b => { S.option('silencieux', b); Son.silencieux(b, true); if (b) setTimeout(() => Son.achat(), 250); }), sil = el('div', null, interSil, el('p', { class: 'note' }, 'La musique de tes autres apps se met alors en pause.')); interSil.maj(); montrer(sil, S.options.son);
+    const interVib = inter('Vibrations', () => S.options.vibre, b => { S.option('vibre', b); Toucher.regler(b); if (b) Toucher.coup(20); }), vib = el('div', null, interVib, Toucher.iphone ? el('p', { class: 'note' }, 'Rien ne vibre ? Ouvre Réglages, « Sons et vibrations », et active les vibrations du système.') : null); interVib.maj();
     const e = S.etat, etat = !e.local && e.nuage !== 'ok' ? 'Attention : ce navigateur refuse d’enregistrer la partie. Garde un code de sauvegarde.' : 'Partie enregistrée automatiquement' + (e.nuage === 'ok' ? ', et copiée sur ton compte Claude.' : ' sur cet appareil.' + (e.nuage === 'erreur' ? ' Ton compte ne répond pas : la copie en ligne attend.' : ''));
-    feuille('Menu', [el('p', { class: 'note' + (!e.local && e.nuage !== 'ok' ? ' mal' : '') }, etat), choix ? lien('Choisir entre tes deux parties', () => choix()) : null, lien('Mode de jeu : ' + (s.aides ? 'Avec aides' : 'Original'), pMode), son, lien('Comment jouer', pAide), lien('Journal', pJournal), lien('Statistiques', pStats), lien('Sauvegarder ou transférer la partie', pSauvegarde), lien('Recommencer à zéro', pZero), el('claude-share', { style: 'margin-top:16px;display:block' }),
+    feuille('Menu', [el('p', { class: 'note' + (!e.local && e.nuage !== 'ok' ? ' mal' : '') }, etat), choix ? lien('Choisir entre tes deux parties', () => choix()) : null, lien('Mode de jeu : ' + (s.aides ? 'Avec aides' : 'Original'), pMode), son, Son.possibleEnSilencieux ? sil : null, Toucher.possible ? vib : null, lien('Comment jouer', pAide), lien('Journal', pJournal), lien('Statistiques', pStats), lien('Sauvegarder ou transférer la partie', pSauvegarde), lien('Recommencer à zéro', pZero), el('claude-share', { style: 'margin-top:16px;display:block' }),
       el('p', { class: 'note', style: 'margin-top:16px' }, 'Version ' + VERSION + '. Inspiré du principe d’Universal Paperclips, de Frank Lantz. Dessin, textes et code originaux.')]);
   });
   /* ---------- Les deux modes ---------- */
@@ -498,7 +547,7 @@
   }
   function pMode() { // choisir un mode montre ce qu'il change ; il ne s'applique qu'avec le bouton
     let choisi = s.aides; const li = t => el('li', null, t), texte = (intro, l) => el('div', null, el('p', { class: 'haut' }, intro), el('ul', { class: 'liste' }, l.map(li)));
-    const T = new Map([[true, texte('Les prix, les projets et les vitesses sont ceux du jeu original. S’y ajoutent des coups de main :', ['Papeterie : prix automatique dès 25 plieuses, tour de main dès 5, processeur changé en mémoire.', 'Terre : contremaître qui achète les machines, coup de collier quand tu touches la scène, au moins 45 de mémoire à l’arrivée.', 'Espace : bouton « Répartir pour moi » et avis sur la flotte.', 'Tournois : points en direct, et attente d’une mémoire pleine si tu veux.', 'Partout : objectif en haut, conseils et délais, gain quantique affiché, appui long, achats par 10, 100 ou « Max ».', 'La partie continue quand tu fermes le jeu.'])],
+    const T = new Map([[true, texte('Les prix, les projets et les vitesses sont ceux du jeu original. S’y ajoutent des coups de main :', ['Papeterie : prix automatique dès 25 plieuses, tour de main dès 5, processeur changé en mémoire.', 'Terre : contremaître qui achète les machines, coup de collier quand tu touches la scène, au moins 45 de mémoire à l’arrivée.', 'Espace : bouton « Répartir pour moi » et avis sur la flotte.', 'Calcul : récolte quantique en continu tant que ton doigt reste posé, sans jamais récolter à perte.', 'Tournois : points en direct, et attente d’une mémoire pleine si tu veux.', 'Partout : objectif en haut, conseils et délais, gain quantique affiché, appui long, achats par 10, 100 ou « Max ».', 'La partie continue quand tu fermes le jeu.'])],
       [false, texte('Le jeu d’Universal Paperclips, sans rien ajouter :', ['Ni objectif, ni conseil. Un appui, un achat.', 'La récolte quantique ne dit ce qu’elle a donné qu’après l’appui.', 'Rien n’avance quand tu fermes le jeu ou que l’écran s’éteint.', 'Une partie mal engagée peut rester bloquée pour de bon, comme dans l’original. Le jeu te le dira et te proposera les aides.'])]]);
     const go = el('button', { type: 'button', class: 'btn plein haut', onclick: () => { fermerFeuille(); changerMode(choisi); } }), seg = segments([[false, 'Original'], [true, 'Avec aides']], () => choisi, v => { choisi = v; dire(); }, 'large', 'Mode de jeu');
     const dire = () => { seg.maj(); T.forEach((n, v) => { n.style.visibility = v === choisi ? '' : 'hidden'; }); txt(go, 'Jouer en mode « ' + (choisi ? 'Avec aides' : 'Original') + ' »'); };
@@ -571,7 +620,8 @@
   let arrivee = 0, gesteVu = 0;
   for (const g of ['pointerdown', 'click', 'input']) document.addEventListener(g, () => { if (s) s.geste = Date.now(); }, true);
   const tap = $('tap');
-  function appui(x, y) { if (!s || !$('bascule').hidden) return; const n = M.taper(s); Scene.toucher(s, x, y, n); if (s.fin >= 14) maj(true); if (s.fin < 18) n || s.collier > 0 ? Son.tap() : Son.vide(); }
+  function appui(x, y) { if (!s || !$('bascule').hidden) return; const n = M.taper(s); Scene.toucher(s, x, y, n); if (s.fin >= 14) maj(true); if (s.fin < 18) if (n || s.collier > 0) { Son.tap(); Toucher.coup(8); } else Son.vide(); }
+  Toucher.poser(tap, true); document.addEventListener('touchstart', () => {}, { passive: true }); // sans cet écouteur, Safari n'enfonce pas les boutons sous le doigt
   tap.addEventListener('pointerdown', e => { if (e.button || e.isPrimary === false) return; // un seul doigt compte
     const r = tap.getBoundingClientRect(); appui(e.clientX - r.left, e.clientY - r.top); });
   tap.addEventListener('click', e => { if (e.detail === 0) { const r = tap.getBoundingClientRect(); appui(r.width / 2, r.height * 0.6); } }); // clavier et lecteur d'écran
@@ -598,7 +648,7 @@
     let p = null; try { p = reprise && reprise.code ? S.decoder(reprise.code) : null; } catch (e) { p = null; }
     const q = S.charger(), t0 = Date.now(), recent = q && p && (q.s.geste || 0) > (p.s.geste || 0); let vieille = null; // page remplacée par une nouvelle version : garder la partie jouée en dernier
     if (!p || recent) p = q; else if (p.v1 && q && !q.v1) { if (p.s.debut !== q.s.debut || M.tempsActif(p.s) > M.tempsActif(q.s) + 60) vieille = p; p = q; } // une page de la version 1 oubliée ne remplace jamais seule une partie de la version 2
-    s = p ? p.s : M.neuf(); arrivee = gesteVu = s.geste || 0; Son.regler(S.options.son);
+    s = p ? p.s : M.neuf(); arrivee = gesteVu = s.geste || 0; Son.silencieux(S.options.silencieux); Son.regler(S.options.son); Toucher.regler(S.options.vibre);
     Scene.demarrer($('toile'), { surSombre: b => cl($('scene'), 'sombre', b) });
     const mesurer = () => Scene.marge(parseFloat(getComputedStyle($('compteur')).paddingTop) - 6 || 0, $('compteur').getBoundingClientRect().height); racine.addEventListener('resize', mesurer);
     if (p) { M.evenements(); const r = M.absence(s, (t0 - p.a) / 1000); traiter(true); retourAbsence(r, (t0 - p.a) / 1000); if (s.fin === 18) bascule(10); }
