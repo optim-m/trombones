@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Tout en trombones</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFC83D">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Trombones">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icone-180.png">
+<link rel="icon" type="image/png" href="icons/icone-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app" data-phase="1">
+  <section id="scene" aria-label="Atelier">
+    <canvas id="toile" aria-hidden="true"></canvas>
+    <button id="tap" type="button" aria-label="Plier un trombone"></button>
+    <div id="compteur">
+      <p id="nb">0</p>
+      <p id="ligne"><span id="unite">trombone</span><span id="cadence"></span></p>
+    </div>
+  </section>
+  <div id="panneau">
+    <div id="bandeau">
+      <button id="objectif" type="button"><span id="obj-texte"></span><i id="obj-barre"><b></b></i></button>
+      <p id="message" aria-live="polite"></p>
+      <button id="menu" type="button" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg></button>
+    </div>
+    <main id="contenu"></main>
+  </div>
+  <nav id="onglets" aria-label="Sections"></nav>
+</div>
+<div id="voile" hidden></div>
+<div id="feuille" role="dialog" aria-modal="true" aria-labelledby="feuille-titre" tabindex="-1" hidden></div>
+<div id="bascule" role="dialog" aria-modal="true" aria-labelledby="bascule-titre" hidden></div>
+<noscript><p style="padding:24px">Ce jeu a besoin de JavaScript.</p></noscript>
+<script>window.TT_PWA = true;</script>
+<script src="js/format.js"></script>
+<script src="js/moteur.js"></script>
+<script src="js/projets.js"></script>
+<script src="js/jalons.js"></script>
+<script src="js/reprise.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/son.js"></script>
+<script src="js/sauvegarde.js"></script>
+<script src="js/interface.js"></script>
+</body>
+</html>
