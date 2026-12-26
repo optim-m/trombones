@@ -75,10 +75,14 @@
     if (m) return m + INSEC + 'min' + (m < 10 && r ? INSEC + String(r).padStart(2, '0') : '');
     return r + INSEC + 's';
   }
+  function dureeExacte(sec) { // celle de l'original : heures, minutes et secondes, arrondies en dessous, sans les parts nulles
+    const t = Math.floor(Math.round(Math.max(0, sec) * 100) / 100), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), r = t % 60;
+    return [h && h + INSEC + 'h', m && m + INSEC + 'min', r && r + INSEC + 's'].filter(Boolean).join(' ');
+  }
   function pct(x, d) {
     return fixe(Math.floor(x * 100 * Math.pow(10, d || 0) + 1e-6) / Math.pow(10, d || 0), d || 0) + INSEC + '%';
   }
-  const F = { long, court, net, euros, argent, prix, duree, pct, fixe, groupe, FINE, INSEC };
+  const F = { long, court, net, euros, argent, prix, duree, dureeExacte, pct, fixe, groupe, FINE, INSEC, NOMS };
   racine.TT = racine.TT || {};
   racine.TT.F = F;
   if (typeof module !== 'undefined' && module.exports) module.exports = F;

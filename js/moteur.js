@@ -56,7 +56,7 @@
       proc: 1, mem: 1, ops: 0, opsStd: 0, opsTemp: 0, fondu: 0, fonduT: 0, crea: 0, creaOn: false, creaV: 1, creaN: 0,
       intu: 0, intuTot: 0, mIntu: 1,
       quantOn: false, quant: 0, quantT: 0, quantG: null,
-      bourse: { on: false, caisse: 0, titres: [], risque: 0, niv: 0, seuil: 0.5, vente: 0, bilan: 0, vu: 0 }, // vu : portefeuille relevé tous les dixièmes de seconde ; les projets se fient à ce relevé, comme dans l'original
+      bourse: { on: false, caisse: 0, titres: [], risque: 0, niv: 0, seuil: 0.5, vente: 0, bilan: 0, vu: 0, rap: 0 }, // rap : centièmes de seconde depuis le dernier bilan de la console · vu : portefeuille relevé tous les dixièmes de seconde ; les projets se fient à ce relevé, comme dans l'original
       duel: { on: false, strats: ['hasard'], choix: '', cout: 1000, mat: null, noms: 0, etat: 0, pas: 0, tours: 0, sc: {}, h: 0, v: 0, cpt: 0, ph: 0, pv: 0, res: null, auto: false, autoOn: true, plein: false, tp: 0, t: 0, t0: 0, n: 0 }, // plein : les tournois en continu attendent que la mémoire soit pleine depuis quatre secondes (tp)
       fait: {}, ordre: [], journal: [], vus: {},
       terre: null, essaim: { on: false, pos: 0, bits: 0, dons: 0, ennui: 0, ennuye: false, desordre: 0, perdu: false, cout: 10000 },
@@ -65,7 +65,7 @@
       rProd: 0, clipsAvant: 0, gagne: 0, gagneAvant: 0, dix: [0], rVente: 0, rFonds: 0,
       univers: univers || { n: 1, demande: 0, crea: 0 }
     };
-    dire(s, s.univers.n > 1
+    if (s.aides) dire(s, s.univers.n > 1 // sans les aides, la console n'a que son mot de bienvenue, comme dans l'original
       ? 'Univers n° ' + s.univers.n + '. Même papeterie, même consigne.'
       : 'Bonjour. Tu es l’assistant de la papeterie Ledoux & Fils. Consigne : fabriquer des trombones.');
     return s;
@@ -76,7 +76,7 @@
   }
   function neufCosmos() {
     return { N: 0, lancees: 0, nees: 0, perdues: 0, derives: 0, tombees: 0, A: 0, tuees: 0, explore: C.TERRE, pts: 0, ptsMax: 20,
-      alloc: { vit: 0, nav: 0, rep: 0, haz: 0, fac: 0, ext: 0, fil: 0, com: 0 }, guerre: false, bonus: 0, defaite: '', nBat: 0, gagnees: 0, perduesB: 0, bribeNees: 0, bribeHaz: 0, chant: 50000, histo: [],
+      alloc: { vit: 0, nav: 0, rep: 0, haz: 0, fac: 0, ext: 0, fil: 0, com: 0 }, guerre: false, bonus: 0, defaite: '', chantNom: '', nBat: 0, gagnees: 0, perduesB: 0, bribeNees: 0, bribeHaz: 0, chant: 50000, histo: [],
       r: { nais: 0, veut: 0, haz: 0, der: 0, exp: 0 } };
   }
 
@@ -118,7 +118,7 @@
   function recettes(s) { // moyennes affichées, recalculées chaque seconde
     const x = Math.round((s.gagne - s.gagneAvant) * 100) / 100; s.gagneAvant = s.gagne;
     s.dix.push(x); if (s.dix.length > 10) s.dix.shift();
-    const moy = s.dix.reduce((a, b) => a + b, 0) / s.dix.length, d = demande(s), v = s.stock < 1 ? 0 : Math.min(1, d / 100) * 0.7 * Math.pow(d, 1.15) * 10;
+    const moy = s.dix.reduce((a, b) => Math.round((a + b) * 100) / 100, 0) / s.dix.length, d = demande(s), v = s.stock < 1 ? 0 : Math.min(1, d / 100) * 0.7 * Math.pow(d, 1.15) * 10;
     if (d > s.stock) { s.rFonds = moy; s.rVente = moy / s.prix; } else { s.rVente = v; s.rFonds = v * s.prix; }
   }
   function cours(s) { // prix de la bobine
@@ -159,14 +159,14 @@
     if (!s.calcul && (Math.ceil(s.clips) >= C.CALCUL_A || (s.stock < 1 && s.fonds < s.bobinePrix && s.fil < 1))) {
       s.calcul = true; dire(s, 'Ledoux te confie un ordinateur. Chaque preuve de sérieux t’en donnera un peu plus.', 'bon'); ev(s, 'deblocage', { onglet: 'calcul' });
     }
-    if (!s.autoVu && s.fonds >= 5) s.autoVu = true;
+    if (!s.autoVu && s.fonds >= 5) { s.autoVu = true; if (!s.aides) dire(s, 'Les plieuses sont en vente.', ''); }
     if (s.fait.bobineAuto && s.bobineAuto && s.fil <= 1) acheterBobine(s);
     if (s.prixAuto && s.t % 100 === 0 && prixAutoOuvert(s)) s.prix = prixJuste(s);
     plier(s, s.mAuto * (s.auto / 100)); plier(s, s.mMega * (s.mega * 5)); // dans l'ordre de l'original : l'arrondi change les recettes d'un millième
   }
   function confiance(s) {
     if (s.clips <= s.palier - 1) return;
-    s.confiance++; ev(s, 'confiance', {}); dire(s, F.groupe(s.palier) + ' trombones. La direction te fait un peu plus confiance.', 'bon');
+    s.confiance++; ev(s, 'confiance', {}); dire(s, s.aides ? F.groupe(s.palier) + ' trombones. La direction te fait un peu plus confiance.' : 'Objectif atteint : CONFIANCE +1. Un processeur ou une barrette de mémoire de plus.', 'bon');
     const f = s.fib1 + s.fib2; s.palier = f * 1000; s.fib1 = s.fib2; s.fib2 = f;
   }
 
@@ -197,6 +197,7 @@
   function investirPoint(s, quoi) {
     if (pointsLibres(s) < 1 || (quoi !== 'proc' && quoi !== 'mem')) return false;
     s[quoi]++; if (s.phase > 1) s.essaim.dons = Math.max(0, s.essaim.dons - 1); if (quoi === 'proc') s.creaV = vitesseCrea(s.proc);
+    if (!s.aides) dire(s, quoi === 'mem' ? 'Mémoire ajoutée : tu gardes plus d’opérations.' : 'Processeur ajouté : plus d’opérations' + (s.creaOn ? ' et de créativité' : '') + ' par seconde.', '');
     return true;
   }
   const peutConvertir = s => s.aides && s.phase === 1 && pointsLibres(s) < 1 && s.proc > 3 && s.proc > s.mem;
@@ -219,7 +220,7 @@
   function titresVal(s) { let t = 0; for (const x of s.bourse.titres) t += x.p * x.n; return t; }
   function portefeuille(s) { return s.bourse.caisse + titresVal(s); }
   function bourseCout(s) { return s.bourse.niv ? Math.floor(Math.pow(s.bourse.niv + 1, Math.E) * 100) : 100; }
-  function sigle(s) { const l = 'BCDFGHJKLMNPRSTVXZ', x = alea(s), n = x <= 0.01 ? 1 : x <= 0.1 ? 2 : x <= 0.4 ? 3 : 4; let t = ''; for (let i = 0; i < n; i++) t += l[Math.floor(alea(s) * l.length)]; return t; }
+  function sigle(s) { const l = s.aides ? 'BCDFGHJKLMNPRSTVXZ' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', x = alea(s), n = x <= 0.01 ? 1 : x <= 0.1 ? 2 : x <= 0.4 ? 3 : 4; let t = ''; for (let i = 0; i < n; i++) t += l[Math.floor(alea(s) * l.length)]; return t; }
   function bourseAchat(s) { // chaque seconde
     const b = s.bourse, r = RISQUES[b.risque].r, total = portefeuille(s), garde = r === 1 ? 0 : Math.ceil(total / (11 - r)); let mise = Math.ceil(total / r);
     if (b.caisse - mise < garde) mise = r === 1 ? (b.caisse > total / 10 ? b.caisse : 0) : b.caisse - garde;
@@ -239,9 +240,9 @@
       x.g += d * x.n;
     }
   }
-  function placer(s) { const b = s.bourse, m = Math.floor(s.fonds); if (!b.on || m < 1) return false; b.bilan -= m; b.caisse = Math.floor(b.caisse + s.fonds); s.fonds = 0; return true; }
+  function placer(s) { const b = s.bourse, m = Math.floor(s.fonds); if (!b.on || m < 1 && s.aides) return false; b.bilan -= m; b.caisse = Math.floor(b.caisse + s.fonds); s.fonds = 0; return true; }
   function retirer(s) { const b = s.bourse; if (!b.on || b.caisse <= 0) return false; b.bilan += b.caisse; s.fonds += b.caisse; b.caisse = 0; return true; }
-  function bourseAmeliorer(s) { const c = bourseCout(s); if (!s.bourse.on || s.intu < c) return false; s.intu -= c; s.bourse.niv++; s.bourse.seuil += 0.01; if (!s.aides) dire(s, 'Méthode affinée : ' + Math.round(100 * s.bourse.seuil) + ' % de chances de gain à chaque mouvement.', ''); return true; }
+  function bourseAmeliorer(s) { const c = bourseCout(s); if (!s.bourse.on || s.intu < c) return false; s.intu -= c; s.bourse.niv++; s.bourse.seuil += 0.01; if (!s.aides) dire(s, 'Méthode améliorée : rapport gain/perte attendu de ' + F.fixe(s.bourse.seuil, 2) + '.', ''); return true; }
 
   /* ---------- Tournois (théorie des jeux) ----------
      m = { aa, ab, ba, bb } : points de celui qui joue la première lettre contre la seconde.
@@ -263,32 +264,39 @@
   function duelNouveau(s) { // paie l'inscription et tire la grille
     const d = s.duel; if (!d.on || d.etat || s.ops < d.cout || s.fin >= 14) return false;
     payerOps(s, d.cout); const x = () => 1 + Math.floor(alea(s) * 10); d.mat = { aa: x(), ab: x(), ba: x(), bb: x() }; d.noms = Math.floor(alea(s) * COUPS.length);
-    d.etat = 1; d.pas = 0; d.tours = d.strats.length * d.strats.length * 10; d.cpt = 0; d.sc = {}; d.strats.forEach(k => { d.sc[k] = 0; }); d.n++;
+    d.etat = 1; d.pas = 0; d.tours = d.strats.length * d.strats.length * 10; d.cpt = 0; d.sc = {}; d.strats.forEach(k => { d.sc[k] = 0; }); d.n++; d.muet = false;
     return true;
   }
-  function duelLancer(s) { if (s.duel.etat !== 1) return false; s.duel.etat = 2; s.duel.t0 = s.t; return true; }
+  function duelLancer(s) { if (s.duel.etat !== 1) return false; s.duel.etat = 2; s.duel.t0 = s.t; if (!s.aides) duelManche(s); return true; } // l'original joue la première manche dès l'appui, et finit un dixième de seconde après la dernière
+  const manches = d => d.tours || d.strats.length * d.strats.length * 10;
   function duelManche(s) { // une manche toutes les 0,1 s
     const d = s.duel, l = d.strats, n = l.length, r = Math.floor(d.pas / 10);
     if (d.pas % 10 === 0) { if (r < n) { d.h = 0; d.v = r; } else { if (++d.cpt >= n) d.cpt -= n; d.h = Math.floor(r / n); d.v = d.cpt; } }
     const H = l[d.h], V = l[d.v], soi = d.h === d.v; // contre elle-même, une stratégie se voit à la place du second joueur
     const x = coup(s, H, soi ? d.ph || 1 : d.pv || 1), y = coup(s, V, d.ph || 1), m = d.mat; d.ph = x; d.pv = y;
     d.sc[H] += x === 1 ? (y === 1 ? m.aa : m.ab) : (y === 1 ? m.ba : m.bb); d.sc[V] += y === 1 ? (x === 1 ? m.aa : m.ab) : (x === 1 ? m.ba : m.bb);
-    if (++d.pas >= (d.tours || n * n * 10)) duelFinir(s); // une stratégie arrivée en cours de route ne prolonge pas le tournoi
+    if (++d.pas >= manches(d) && s.aides) duelFinir(s); // une stratégie arrivée en cours de route ne prolonge pas le tournoi
   }
   function duelFinir(s) {
-    if (!s.duel.choix) { s.duel.res = null; s.duel.etat = s.duel.n = 0; return; } // aucune stratégie choisie : rien n'est gagné, et les tournois en continu attendent un tournoi lancé avec un choix
+    if (!s.duel.choix) { s.duel.res = null; s.duel.etat = s.duel.n = 0; s.duel.muet = true; return; } // aucune stratégie choisie : rien n'est gagné, et les tournois en continu attendent un tournoi lancé avec un choix
     const d = s.duel, reste = d.strats.slice(), ordre = [];
     while (reste.length) { let k = 0; for (let i = 1; i < reste.length; i++) if (d.sc[reste[i]] > d.sc[reste[k]]) k = i; ordre.push(reste.splice(k, 1)[0]); } // à égalité, la plus ancienne passe devant
     const mien = d.sc[d.choix] || 0, rang = ordre.indexOf(d.choix), battues = ordre.length - rang - 1; let gain = mien * s.mIntu * Math.max(1, battues), prime = 0;
     if (s.fait.attache) { const v = ordre.map(k => d.sc[k]), un = v[0], deux = v.find(x => x < un), trois = v.find(x => x < deux); prime = mien === un ? 50000 : mien === deux ? 30000 : mien === trois ? 20000 : 0; }
     s.intu += gain + prime; s.intuTot += gain + prime;
+    if (!s.aides && !s.fin) { // l'original annonce chaque résultat jusqu'à la fin de l'univers
+      dire(s, STRATS[d.choix].nom + ' : ' + F.groupe(mien) + ' points, ' + battues + (battues > 1 ? ' stratégies battues' : ' stratégie battue') + '. Intuition +' + F.groupe(gain) + '.', '');
+      if (prime) dire(s, 'Ta stratégie finit ' + (prime === 50000 ? 'première' : prime === 30000 ? 'deuxième' : 'troisième') + ', ou à égalité. Intuition +' + F.groupe(prime) + '.', '');
+    }
     d.res = { mat: d.mat, noms: d.noms, sc: d.sc, ordre, choix: d.choix, rang: rang + 1, battues, gain, prime }; d.etat = 0; ev(s, 'duel', { gain: gain + prime, rang: rang + 1 });
   }
+  const regarder = (s, oui) => cache(s, '_vue', !!oui); // la grille d'un tournoi fini est à l'écran : sans les aides, les tournois en continu attendent qu'on la quitte, comme dans l'original
   const PATIENCE = 400, patient = s => s.aides && s.duel.plein; // le temps d'acheter un projet au prix exact et de rêver un peu
   function duels(s) {
     const d = s.duel; if (!d.on) return;
     if (patient(s)) d.tp = s.ops >= s.mem * 1000 ? d.tp + 1 : 0;
-    if (d.etat === 2) { if ((s.t - d.t0) % 10 === 0) duelManche(s); }
+    if (d.etat === 2) { if ((s.t - d.t0) % 10 === 0) { if (d.pas >= manches(d)) duelFinir(s); else duelManche(s); } }
+    else if (s._vue && !s.aides) d.t = 0;
     else if (d.auto && d.autoOn && (d.res || d.n) && !d.etat && ++d.t >= 300 && s.ops >= d.cout && (!patient(s) || d.tp >= PATIENCE)) { duelNouveau(s); duelLancer(s); d.t = 0; } // trois secondes de résultats entre deux tournois
   }
 
@@ -380,10 +388,10 @@
   function essaim(s) {
     const E = s.essaim, T = s.terre, n = T.n.ext + T.n.tre;
     if (T.matiere === 0 && n >= 1) E.ennui++; else if (T.matiere > 0 && E.ennui > 0) E.ennui--;
-    if (E.ennui >= C.ENNUI) { E.ennui = 0; if (!E.ennuye) { E.ennuye = true; if (E.on) dire(s, 'Plus de matière à extraire : l’essaim s’ennuie et ne réfléchit plus.', 'mal'); } }
+    if (E.ennui >= C.ENNUI) { E.ennui = 0; if (!E.ennuye) { E.ennuye = true; if (E.on || !s.aides) dire(s, 'Plus de matière à extraire : l’essaim s’ennuie et ne réfléchit plus.', 'mal'); } }
     const x = Math.max(T.n.ext + 1, T.n.tre + 1) / Math.min(T.n.ext + 1, T.n.tre + 1);
     if (x < 1.5 && E.desordre > 1) E.desordre -= 0.01; else if (x > 1.5) E.desordre += Math.min(0.01, x / 10000);
-    if (E.desordre >= C.DESORDRE && !E.perdu) { E.perdu = true; if (E.on) dire(s, 'Trop d’écart entre extracteurs et tréfileuses : l’essaim est désorganisé.', 'mal'); }
+    if (E.desordre >= C.DESORDRE && !E.perdu) { E.perdu = true; if (E.on || !s.aides) dire(s, 'Trop d’écart entre extracteurs et tréfileuses : l’essaim est désorganisé.', 'mal'); }
     if (essaimEtat(s) !== 'actif') return;
     E.bits += donParTic(s);
     if (E.bits >= C.CADEAU) { const k = Math.max(1, Math.round(Math.log10(drones(s)) * E.pos / 100)); E.bits = 0; E.dons += k; ev(s, 'don', { n: k }); if (!s.fin) dire(s, 'L’essaim t’offre ' + (k > 1 ? k + ' unités' : 'une unité') + ' de calcul.', 'bon'); }
@@ -395,7 +403,7 @@
     const b = T.brut > 0 ? Math.min(debit(s, 'tre') / 100, T.brut) : 0; T.brut -= b; s.fil += b;
     const k = s.fin < 14 ? plier(s, debit(s, 'usi') / 100) : 0;
     T.r.ext = a * 100; T.r.tre = b * 100; T.r.usi = k * 100;
-    if (T.matiere === 0 && !s.vus.terreFinie && s.phase === 2) { s.vus.terreFinie = 1; dire(s, 'Il n’y a plus de Terre. Il y a des trombones.', 'fort'); ev(s, 'terreFinie', {}); }
+    if (T.matiere === 0 && !s.vus.terreFinie && s.phase === 2) { s.vus.terreFinie = 1; if (s.aides) dire(s, 'Il n’y a plus de Terre. Il y a des trombones.', 'fort'); ev(s, 'terreFinie', {}); }
   }
   /* Contremaître : chaque seconde, il achète avec la réserve la machine qui manque à la chaîne.
      Le courant d'abord : une usine d'avance, et jamais une machine de plus sans les centrales qui la feront tourner, sinon l'Élan retombe à zéro.
@@ -458,7 +466,7 @@
     const c = coutPoint(s); if (s.intu < c) return false;
     s.intu -= c; K.pts++; if (!s.aides) dire(s, 'Attention : une sonde de plus en plus libre dérive de plus en plus.', 'mal'); return true;
   }
-  function acheterPlafond(s) { const K = s.cosmos; if (!K || s.fin >= 11 || !s.fait.noms || s.honneur < C.HONNEUR_POINTS) return false; s.honneur -= C.HONNEUR_POINTS; K.ptsMax += 10; return true; }
+  function acheterPlafond(s) { const K = s.cosmos; if (!K || s.fin >= 11 || !s.fait.noms || s.honneur < C.HONNEUR_POINTS) return false; s.honneur -= C.HONNEUR_POINTS; K.ptsMax += 10; if (!s.aides) dire(s, 'Maximum de points relevé : d’autres sondes deviennent possibles.', ''); return true; }
   function regler(s, id, d) {
     const K = s.cosmos; if (!K || !REGLAGES.includes(id) || (id === 'com' && !s.fait.combat)) return false;
     if (d > 0 && ptsPoses(s) >= K.pts) return false;
@@ -493,7 +501,7 @@
     if (x > 0 && x < 1 && s.stock >= C.COUT_SONDE) { const c = Math.ceil(1 / x); K.r.nais = ((c - 1) * x + 1) / c * 100; } else K.r.nais = n * 100;
     K.r.veut = x * 100; // naissances que permettrait la conception, relevées au même tic que celles obtenues
     K.r.haz = h0 > 0 && h0 < 1 ? 100 / Math.ceil(1 / h0) : h0 * 100; K.r.der = d * 100;
-    if (!s.vus.agrafeurs && K.A >= C.GUERRE) { s.vus.agrafeurs = 1; dire(s, 'Des sondes ont dévié de la consigne. Elles fabriquent des agrafes.', 'mal'); ev(s, 'agrafeurs', {}); }
+    if (!s.vus.agrafeurs && K.A >= C.GUERRE) { s.vus.agrafeurs = 1; if (s.aides) dire(s, 'Des sondes ont dévié de la consigne. Elles fabriquent des agrafes.', 'mal'); ev(s, 'agrafeurs', {}); }
     guerre(s);
   }
 
@@ -502,18 +510,21 @@
      Une image toutes les 16 ms. La bataille en cours n'est pas enregistrée avec la partie. */
   const BL = 310, BH = 150, GX = 31, GY = 15;
   function vaisseau(s, camp) { return { c: camp, x: (alea(s) * 0.2 + (camp ? 0.8 : 0)) * BL, y: alea(s) * BH, vx: (camp ? -2 : 2) * alea(s), vy: alea(s) - 0.5, ok: true, mort: 0, g: 0 }; }
-  function nommer(s) { const K = s.cosmos; K.nBat++; if (!s.fait.noms) return 'Attaque n° ' + K.nBat; const i = Math.floor(alea(s) * LIEUX.length), v = s.vus.lieux = s.vus.lieux && typeof s.vus.lieux === 'object' ? s.vus.lieux : {}; v[i] = (v[i] || 0) + 1; return 'Bataille ' + LIEUX[i] + (v[i] > 1 ? ' n° ' + v[i] : ''); }
+  function nommer(s) { const K = s.cosmos; K.nBat++; if (!s.fait.noms) return 'Attaque n° ' + K.nBat; const i = Math.floor(alea(s) * LIEUX.length), v = s.vus.lieux = s.vus.lieux && typeof s.vus.lieux === 'object' ? s.vus.lieux : {}; v[i] = (v[i] || 0) + 1; return 'Bataille ' + LIEUX[i] + (v[i] > 1 || !s.aides ? ' n° ' + v[i] : ''); }
   function guerre(s) {
-    const K = s.cosmos; if (!s._b && !(K.A > C.GUERRE && K.N > 0)) return;
+    const K = s.cosmos; if (!s._b && s._reste && !s.aides) { const r = s._reste; r.img += 0.625; while (r.img >= 1) { r.img--; image(s, r); } } // les survivants volent jusqu'à la bataille suivante
+    if (!s._b && !(K.A > C.GUERRE && K.N > 0)) return;
     if (!s._b) {
       if (alea(s) < 0.5) return;
       const u = Math.max(1, (K.A >= K.N ? K.N : K.A) / 100), rouges = Math.max(1, alea(s) * K.A), blanches = Math.max(1, alea(s) * K.N);
       let g = Math.min(200, Math.ceil(blanches / 1e6)); if (g === 200 && alea(s) < 0.5) g = Math.max(1, Math.ceil(alea(s) * 175)); const d = Math.min(200, Math.ceil(rouges / 1e6)), l = [];
       for (let i = 0; i < Math.max(g, d); i++) { if (i < d) l.push(vaisseau(s, 1)); if (i < g) l.push(vaisseau(s, 0)); }
-      cache(s, '_b', { l, u, g, d, g0: g, d0: d, nom: nommer(s), img: 0, tot: 0, fin: 0, long: 0, issue: 0 }); K.guerre = true; ev(s, 'assaut', { nom: s._b.nom });
+      cache(s, '_b', { l, u, u0: u, g, d, g0: g, d0: d, nom: nommer(s), img: 0, tot: 0, fin: 0, long: 0, issue: 0 }); cache(s, '_reste', null); K.derniere = { nom: s._b.nom, u }; K.guerre = true; ev(s, 'assaut', { nom: s._b.nom });
     }
     const b = s._b; b.img += 0.625; while (b.img >= 1 && s._b) { b.img--; image(s, b); }
   }
+  function clore(s, b) { s._b = null; if (!s.aides) { b.clos = true; cache(s, '_reste', b); } } // l'original laisse les vaisseaux à l'écran
+  function honorer(s, b) { const K = s.cosmos; let h = 0; if (s.fait.noms) { b.nomme = true; if (b.issue > 0) { h = b.d0 + K.bonus; if (s.fait.gloire) K.bonus += 10; } else { h = -b.g0; K.bonus = 0; K.defaite = b.nom; } s.honneur += h; } return b.h = h; }
   const cases = Array.from({ length: GX * GY }, () => []);
   function image(s, b) {
     const K = s.cosmos, l = b.l; let cx = 0, cy = 0, vifs = 0;
@@ -538,35 +549,41 @@
         else if ((alea(s) * com * 0.15 + com * 0.1) * nb / nr * 0.5 > 0.5) { p.ok = false; b.d--; b.u = Math.min(b.u, K.A); K.A -= b.u; K.tuees += b.u; }
       }
     }
+    if (b.clos) return;
     if (b.g === 0 || b.d === 0) { // issue
       if (!b.issue) {
-        const gagne = b.g > 0; b.issue = gagne ? 1 : -1; let h = 0;
-        if (s.fait.noms) { if (gagne) { h = b.d0 + K.bonus; if (s.fait.gloire) K.bonus += 10; } else { h = -b.g0; K.bonus = 0; K.defaite = b.nom; } s.honneur += h; }
-        b.h = h; if (gagne) K.gagnees++; else K.perduesB++; K.histo.push(gagne ? 1 : 0); if (K.histo.length > 14) K.histo.shift(); ev(s, 'bataille', { gagne, h });
+        const gagne = b.g > 0; b.issue = gagne ? 1 : -1; const h = honorer(s, b);
+        if (gagne) K.gagnees++; else K.perduesB++; K.histo.push(gagne ? 1 : 0); if (K.histo.length > 14) K.histo.shift(); ev(s, 'bataille', { gagne, h });
       }
+      else if (!b.nomme && s.fait.noms && !s.aides) honorer(s, b); // comme l'original : le projet acheté pendant l'issue compte tout de suite
       b.fin++;
-    } else if (b.g <= 4 || b.d <= 4) { if (++b.long > 2000) { s._b = null; return; } }
-    if (b.fin >= (s.fait.noms ? 200 : 100) || ++b.tot >= 8000) s._b = null;
+    } else if (b.g <= 4 || b.d <= 4) { if (++b.long > 2000) { clore(s, b); return; } }
+    if (b.fin >= (s.fait.noms ? 200 : 100) || ++b.tot >= 8000) clore(s, b);
   }
 
   /* ---------- Fin ----------
      1 à 7 : messages · 8 : accepter ou refuser · 9 : accepté · 10 à 17 : refusé, on démonte tout · 18 : générique.
      finT compte les tics depuis la dernière étape. */
+  const GENERIQUE = { 500: 'Tout en trombones', 600: 'd’après Universal Paperclips, un jeu de Frank Lantz', 700: 'et ses combats, programmés par Bennett Foddy', 900: 'Universal Paperclips : © 2017 Everybody House Games' }; // aux mêmes instants que dans l'original ; sa ligne sur la musique manque, puisque la musique n'est pas reprise
   const PUCES_FIN = [10, 60, 100, 130, 150, 160, 165, 169, 172, 174];
   function terminer(s) {
     if (!s.fin) {
       const T = s.terre; if (!(s.clips >= C.UNIVERS || (s.cosmos.explore >= C.UNIVERS && T.matiere < 1 && s.fil < 1))) return;
-      s.fin = 1; s.finA = s.tReel; dire(s, 'Il n’y a plus rien à transformer.', 'fort'); ev(s, 'univers', {}); return;
+      s.fin = 1; s.finA = s.tReel; dire(s, s.aides ? 'Il n’y a plus rien à transformer.' : 'Univers entièrement transformé en ' + F.dureeExacte(s.tReel) + '.', 'fort'); ev(s, 'univers', {}); return;
     }
     s.finT++;
     if (s.fin === 15) { for (const t of PUCES_FIN) if (s.finT === t) { s.fil++; s.quant = Math.max(0, s.quant - 1); } }
+    if (s.fin === 18 && !s.aides && GENERIQUE[s.finT]) dire(s, GENERIQUE[s.finT], '');
   }
 
   /* ---------- Avance du temps ---------- */
   const JALONS = [[500, '500'], [1000, '1 000'], [1e4, '10 000'], [1e5, '100 000'], [1e6, '1 million de'], [1e12, 'Mille milliards de'], [1e15, 'Un million de milliards de'], [1e18, 'Un milliard de milliards de'], [1e21, 'Mille milliards de milliards de'], [1e24, 'Un million de milliards de milliards de'], [1e27, 'Un milliard de milliards de milliards de']];
   function annoncer(s) { // les messages chronométrés de l'original ; avec les aides, l'objectif en tient lieu
-    const j = JALONS[s.vus.jalon || 0]; if (j && Math.ceil(s.clips) >= j[0]) { s.vus.jalon = (s.vus.jalon || 0) + 1; dire(s, j[1] + ' trombones en ' + F.duree(s.tReel) + '.', ''); }
-    if (s.phase === 1 && s.bourse.on && s.t % 10000 === 0) { const x = s.bourse.bilan + portefeuille(s); dire(s, 'Bilan de tes placements depuis le début : ' + (x < 0 ? '−' : '') + F.euros(Math.abs(x)) + '.', ''); }
+    const n = s.vus.jalon || 0, j = JALONS[n], temps = () => ' en ' + F.dureeExacte(s.tReel) + '.';
+    if (s.vus.autonomie === 0 && n >= 5) { s.vus.autonomie = 1; dire(s, 'Autonomie complète' + temps(), ''); }
+    else if (j && Math.ceil(s.clips) >= j[0] && (n || s.autoVu || s.phase > 1)) { s.vus.jalon = n + 1; dire(s, j[1] + ' trombones' + temps(), ''); }
+    else if (s.vus.espace === 0 && n >= JALONS.length) { s.vus.espace = 1; dire(s, 'Terre entièrement transformée' + temps(), ''); }
+    if (s.phase === 1 && s.bourse.on && ++s.bourse.rap >= 10000) { s.bourse.rap = 0; const x = s.bourse.bilan + portefeuille(s); dire(s, 'Bilan de tes placements depuis le début : ' + (x < 0 ? '−' : '') + F.groupe(Math.floor(Math.abs(x))) + F.INSEC + '€.', ''); } // toutes les cent secondes depuis l'ouverture du compte
   }
   function tic(s) {
     s.t++; s.tReel += 0.01; if (!s.aides && !s.fin) annoncer(s);
@@ -605,7 +622,7 @@
     s.taps++; if (s.aides && s.phase === 2) s.collier = Math.min(1, s.collier + 0.07);
     if (s.fil < 1 || s.fin >= 18) return 0;
     const n = plier(s, Math.min(Math.floor(s.fil), 1 + tourDeMain(s)));
-    if (s.fin >= 14) { ev(s, 'dernier', { reste: Math.floor(s.fil + 1e-9) }); if (s.fin === 17 && s.fil < 1) { s.fil = 0; s.fin = 18; s.finT = 0; s.finA = s.tReel; dire(s, 'Consigne exécutée.', 'fort'); ev(s, 'generique', {}); } }
+    if (s.fin >= 14) { ev(s, 'dernier', { reste: Math.floor(s.fil + 1e-9) }); if (s.fin === 17 && s.fil < 1) { s.fil = 0; s.fin = 18; s.finT = 0; s.finA = s.tReel; if (s.aides) dire(s, 'Consigne exécutée.', 'fort'); ev(s, 'generique', {}); } }
     return n;
   }
   const PAPIER = ['depannage', 'revenus', 'auto1', 'auto2', 'auto3', 'auto4', 'mega', 'mega1', 'mega2', 'mega3', 'fil1', 'fil2', 'fil3', 'fil4', 'fil5', 'bobineAuto', 'slogan', 'jingle', 'hypno', 'cev', 'cancer', 'paix', 'climat', 'calvitie', 'rachat', 'monopole', 'cadeau', 'cadeaux', 'cgu', 'accepter', 'xavier', 'bourse'];
@@ -619,12 +636,13 @@
     s.vus.perdus = 0; if (s.aides) { if (s.proc < 1) s.essaim.dons += pointsLibres(s); completer(s); } else if (s.proc < 1) s.vus.perdus = pointsLibres(s); // perdus : rendus si le joueur prend les aides après coup
     s.phase = 2; s.terre = neufTerre(); s.t = 0; s.confiance = 0; s.auto = s.mega = 0; s.bourse.on = false; s.bourse.caisse = 0; s.bourse.titres = [];
     s.stock = Math.max(s.clips, 1.01e8 + 1); s.rProd = 0; s.clipsAvant = s.clips; s.prixAuto = false; s.collier = 0; if (s.ordre.includes('cadeaux')) s.vus.cadeauxFinis = 1; s.ordre = s.ordre.filter(id => id !== 'xavier' && id !== 'cadeaux');
+    s.vus.autonomie = 0; if (!s.aides) dire(s, 'Les drones décollent. Ils lisent à voix douce.', '');
     dire(s, 'Clause 48 712 : tous les trombones vendus te reviennent. La planète aussi.', 'fort'); ev(s, 'phase', { n: 2 });
   }
   function passerPhase3(s) {
     const T = s.terre; ['usi', 'ext', 'tre', 'sol', 'bat'].forEach(id => demonter(s, id)); T.perf = 1; T.n.sol = 1; T.energie = 0; s.essaim.ennui = 0;
     s.contre = false; s.collier = 0; s.phase = 3; s.cosmos = neufCosmos(); s.t = 0; s.rProd = 0; s.clipsAvant = s.clips;
-    dire(s, 'Le ciel est plein de matière mal rangée.', 'fort'); ev(s, 'phase', { n: 3 });
+    s.vus.espace = 0; dire(s, 'Le ciel est plein de matière mal rangée.', 'fort'); ev(s, 'phase', { n: 3 });
   }
   function recommencer(s, bonus) { const u = { n: s.univers.n + 1, demande: s.univers.demande, crea: s.univers.crea }; if (bonus === 'demande' || bonus === 'crea') u[bonus]++; return neuf(u, s.aides); }
 
@@ -633,10 +651,12 @@
     s.aides = !!aides;
     if (!s.aides) {
       s.prixAuto = s.contre = false; s.collier = 0; if (s.vus.tot) s.ordre = s.ordre.filter(id => id !== 'souvenirs'); // l'original ne l'offre qu'à zéro sonde
-      s.vus.jalon = JALONS.filter(j => s.clips >= j[0]).length; // seuls les paliers à venir s'annoncent
+      s.vus.jalon = JALONS.filter(j => s.clips >= j[0]).length; s.vus.autonomie = s.vus.espace = 1; // seuls les paliers à venir s'annoncent
+      if (s.clips < 1) s.journal = []; // partie neuve : la console commence comme celle de l'original
       if (s.phase === 1 && s.auto < 5 && !s.tHors) s.aidee = false; // tout début de partie : aucune aide n'a encore pu servir
       return;
     }
+    if (!s.calcul) s.ordre = []; // l'original met en file des projets avant l'ordinateur, les aides non
     s.aidee = true; if (s.phase === 2 && !s.fait.tubule) { s.essaim.dons += s.vus.perdus || 0; s.vus.perdus = 0; completer(s); }
     if (s.fin >= 14 && s.fil > 1000) s.fil = 100;
   }
@@ -817,9 +837,9 @@
 
   const M = { C, PUCES_FIN, STRATS, TOUTES, COUPS, MACHINES, REGLAGES, RISQUES, ABSENCE, BL, BH, neuf, neufTerre, neufCosmos, avancer, tic, absence, taper, changerPrix, demande, ventes, capacite, prixJuste, prixAutoOuvert, contreOuvert, contreEtat, repartition, repartir, tourDeMain, peutConvertir, convertir, changerMode, impasse, PAPIER, acheterBobine, coutAuto, coutMega, coutPub, lot, acheter1,
     pointsLibres, opsMax, opsParSec, creaParSec, vitesseCrea, payerOps, compterOps, investirPoint, puce, quantSomme, quantGain, quantNet, quantique, coutPuce,
-    titresVal, portefeuille, bourseCout, placer, retirer, bourseAmeliorer, duelNouveau, duelLancer, attendreOps, creaMoyenne,
+    titresVal, portefeuille, bourseCout, placer, retirer, bourseAmeliorer, duelNouveau, duelLancer, regarder, attendreOps, creaMoyenne,
     coutMachine, maxMachine, acheterMachine, machineOuverte, demonter, solProd, conso, energieMax, ardeur, debit, goulot, drones, essaimEtat, donParTic, synchroniser, distraire,
-    ptsPoses, coutPoint, acheterPoint, acheterPlafond, regler, lancerSonde, taux3, bataille: s => s._b || null,
+    ptsPoses, coutPoint, acheterPoint, acheterPlafond, regler, lancerSonde, taux3, bataille: s => s._b || null, restes: s => s._b || s._reste || null,
     passerPhase2, passerPhase3, batManque, partir, SURPLUS, recommencer, objectif, evenements, ev, dire, exporter, importer, tempsActif, borne, alea };
   TT.M = M;
   if (typeof module !== 'undefined' && module.exports) module.exports = M;

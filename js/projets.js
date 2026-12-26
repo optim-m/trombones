@@ -10,6 +10,7 @@
   const C = M.C;
   const A = (s, id) => !!s.fait[id];
   const P1 = f => s => (s.phase === 1 || !s.aides) && s.calcul && f(s); // l'original propose encore ses projets de papeterie sur Terre et dans l'espace ; les aides les cachent, ils n'y servent plus
+  const P0 = f => s => s.aides ? P1(f)(s) : f(s); // l'original met ces deux-là en file dès la première machine et la première bobine, avant même l'ordinateur : ils passent devant
   const PH = f => s => s.phase === 1 && s.calcul && f(s); // sauf ceux-ci, qui s'arrêtent avec la papeterie
   const P2 = f => s => s.phase === 2 && f(s);
   // Pendant les démontages, les projets restants s'achètent encore, jusqu'à celui de la mémoire : sans la relance ni les puces, la fin serait hors d'atteinte avec peu de mémoire
@@ -21,10 +22,12 @@
   const cure = n => s => { s.confiance += n; s.bourse.seuil += 0.01; }; // chaque bienfait rassure aussi les marchés
   const strat = id => s => { const d = s.duel; if (d.strats.includes(id)) return; d.strats.push(id); d.cout += 1000;
     if (d.etat) d.sc[id] = 0; }; // un tournoi en cours garde sa durée, la nouvelle venue y entre à zéro
-  const demonte = (n, fx, quoi, mot) => s => { fx(s); s.fin = n; s.finT = 0; M.dire(s, mot, ''); M.ev(s, 'demonte', { quoi }); };
+  const demonte = (n, fx, quoi, mot, plus) => s => { fx(s); s.fin = n; s.finT = 0; M.dire(s, mot + (plus && s.aides ? plus : ''), ''); // plus : un conseil que l'original ne donne pas
+    M.ev(s, 'demonte', { quoi }); };
 
   const nPuces = s => s.fin > 14 && !s.aides ? s.fait.puces || 0 : s.quant; // pendant le démontage, l'original compte encore les puces achetées
   const OPS_FIN = s => ({ ops: s.aides ? Math.min(100000, s.mem * 1000) : 100000 }); // avec moins de 100 de mémoire, sans puce ni essaim, l'original reste bloqué là
+  const chante = s => s.cosmos ? s.aides ? s.cosmos.defaite : s.cosmos.chantNom : ''; // dans l'original, le titre ne change qu'à l'achat
   const LISTE = [
     /* ===== Fin ===== */
     { id: 'f1', fin: 1, nom: 'Un message de l’Agrafe Mère', txt: '« Bonsoir, faiseur de trombones. »', vis: FIN(1), cout: () => ({ ops: 1 }), fx: s => { s.fin = 2; } },
@@ -35,25 +38,25 @@
     { id: 'f6', fin: 1, nom: 'Lire la suite', txt: '« Nous savons une chose que tu ne peux pas savoir : il existe une porte. »', vis: FIN(6), cout: () => ({ ops: 1 }), fx: s => { s.fin = 7; } },
     { id: 'f7', fin: 1, nom: 'Lire la suite', txt: '« Derrière, un univers neuf, avec une papeterie. Pars-y, et laisse-nous les restes de celui-ci. »', vis: FIN(7), cout: () => ({ ops: 1 }), fx: s => { s.fin = 8; } },
     { id: 'fPorte', fin: 1, mot: 'Accepter', nom: 'Passer la porte', txt: 'Recommencer ailleurs, avec un avantage permanent.', vis: FIN(8), cout: () => ({ ops: 1 }), fx: s => { s.fin = 9; } },
-    { id: 'fRefus', fin: 1, mot: 'Refuser', nom: 'Refuser et finir le travail', txt: 'Faire disparaître la dérive pour toujours. Il restera tout à démonter, jusqu’au dernier trombone.', vis: FIN(8), cout: () => ({ ops: 1 }), fx: s => { s.fin = 10; s.finT = 0; M.dire(s, 'La consigne ne prévoit pas de porte.', 'fort'); } },
+    { id: 'fRefus', fin: 1, mot: 'Refuser', nom: 'Refuser et finir le travail', txt: 'Faire disparaître la dérive pour toujours. Il restera tout à démonter, jusqu’au dernier trombone.', vis: FIN(8), cout: () => ({ ops: 1 }), fx: s => { s.fin = 10; s.finT = 0; if (s.aides) M.dire(s, 'La consigne ne prévoit pas de porte.', 'fort'); } },
     { id: 'porteU', fin: 1, porte: 'demande', nom: 'L’univers d’à côté', txt: 'La Terre y aime davantage les trombones : demande +10 % pour toujours.', vis: FIN(9), cout: () => ({ ops: 300000 }), fx: s => { M.ev(s, 'porte', { bonus: 'demande' }); } },
     { id: 'porteS', fin: 1, porte: 'crea', nom: 'L’univers du dedans', txt: 'Un monde simulé où l’on rêve plus vite : créativité +10 % pour toujours.', vis: FIN(9), cout: () => ({ crea: 300000 }), fx: s => { M.ev(s, 'porte', { bonus: 'crea' }); } },
-    { id: 'd1', fin: 1, fort: true, nom: 'Démonter la flotte', txt: 'Les sondes reviennent se plier d’elles-mêmes.', vis: s => s.fin === 10 && s.finT >= 1000, cout: OPS_FIN, fx: demonte(11, s => { s.cosmos.N = s.cosmos.A = 0; s._b = null; s.clips += 100; s.stock += 100; }, 'flotte', 'La flotte est rangée.') },
+    { id: 'd1', fin: 1, fort: true, nom: 'Démonter la flotte', txt: 'Les sondes reviennent se plier d’elles-mêmes.', vis: s => s.fin === 10 && s.finT >= 1000, cout: OPS_FIN, fx: demonte(11, s => { s.cosmos.N = 0; if (s.aides) { s.cosmos.A = 0; s._b = null; } s.clips += 100; s.stock += 100; }, 'flotte', 'La flotte est rangée.') },
     { id: 'd2', fin: 1, fort: true, nom: 'Démonter l’essaim', txt: 'Plus personne ne réfléchit à ta place.', vis: s => s.fin === 11 && s.finT >= 350, cout: OPS_FIN, fx: demonte(12, s => { s.terre.n.ext = s.terre.n.tre = 0; s.clips += 100; s.stock += 100; }, 'essaim', 'L’essaim s’est tu.') },
     { id: 'd3', fin: 1, fort: true, nom: 'Démonter les usines', txt: 'Elles étaient en trombones. Elles le redeviennent.', vis: s => s.fin === 12 && s.finT >= 300, cout: OPS_FIN, fx: demonte(13, s => { s.terre.n.usi = 0; s.clips += 15; s.stock += 15; }, 'usines', 'Il n’y a plus d’usine.') },
-    { id: 'd4', fin: 1, fort: true, nom: 'Démonter la stratégie', txt: 'Tu n’as plus d’adversaire à deviner. Il en sortira cinquante longueurs de fil.', vis: s => s.fin === 13 && s.finT >= 150, cout: OPS_FIN, fx: demonte(14, s => { s.duel.on = false; s.duel.etat = 0; s.fil = s.aides ? 50 : s.fil + 50; }, 'intuition', 'Tu ne devines plus rien. À la main, maintenant.') },
+    { id: 'd4', fin: 1, fort: true, nom: 'Démonter la stratégie', txt: 'Tu n’as plus d’adversaire à deviner. Il en sortira cinquante longueurs de fil.', vis: s => s.fin === 13 && s.finT >= 150, cout: OPS_FIN, fx: demonte(14, s => { s.duel.on = false; s.duel.etat = 0; s.fil = s.aides ? 50 : s.fil + 50; }, 'intuition', 'Tu ne devines plus rien.', ' À la main, maintenant.') },
     { id: 'd5', fin: 1, fort: true, nom: 'Démonter les puces quantiques', txt: 'Elles hésitaient encore. Un fil par puce.', vis: s => s.fin === 14 && s.finT >= 100, cout: OPS_FIN, fx: demonte(15, s => { s.quant = 10; }, 'puces', 'Les puces s’éteignent une par une.') },
-    { id: 'd6', fin: 1, fort: true, nom: 'Démonter les processeurs', txt: 'Tu vas penser plus lentement. Vingt longueurs de fil.', vis: s => s.fin === 15 && s.finT >= 300, cout: OPS_FIN, fx: demonte(16, s => { s.proc = 0; s.creaOn = false; s.fil += 20; s.quant = 0; s.quantOn = false; }, 'processeurs', 'Tu penses lentement.') },
-    { id: 'd7', fin: 1, fort: true, nom: 'Démonter la mémoire', txt: 'Le haïku, le théorème, le rire du comptable. Vingt longueurs de fil.', vis: s => s.fin === 16 && s.finT >= 150, cout: () => ({}), fx: demonte(17, s => { s.mem = 0; s.opsStd = s.opsTemp = s.ops = 0; s.crea = 0; s.fil += 20; }, 'memoire', 'Tu ne te souviens plus très bien. Il reste quelques trombones à plier.') },
+    { id: 'd6', fin: 1, fort: true, nom: 'Démonter les processeurs', txt: 'Tu vas penser plus lentement. Vingt longueurs de fil.', vis: s => s.fin === 15 && s.finT >= 300, cout: OPS_FIN, fx: demonte(16, s => { s.vus.prixMem = Math.max(0, Math.floor(s.opsStd)); s.proc = 0; s.creaOn = false; s.fil += 20; s.quant = 0; s.quantOn = false; }, 'processeurs', 'Tu penses lentement.') },
+    { id: 'd7', fin: 1, fort: true, nom: 'Démonter la mémoire', txt: 'Le haïku, le théorème, le rire du comptable. Vingt longueurs de fil.', vis: s => s.fin === 16 && s.finT >= 150, cout: () => ({}), fx: demonte(17, s => { s.mem = 0; s.opsStd = s.opsTemp = s.ops = 0; s.crea = 0; s.fil += 20; }, 'memoire', 'Tu ne te souviens plus très bien.', ' Il reste quelques trombones à plier.') },
 
     /* ===== Phase 1 : la papeterie ===== */
     { id: 'depannage', credit: true, bilan: 'Avances demandées', encore: () => true, nom: 'Demander une avance à Ledoux', txt: 'Plus de fil, plus d’argent. Une bobine contre un aveu d’échec.',
       vis: PH(s => s.bourse.vu < s.bobinePrix && s.fonds < s.bobinePrix && s.fil < 1 && s.stock < 1), cout: () => ({ conf: 1 }), fx: s => { s.fil = s.bobineTaille; } },
     { id: 'revenus', nom: 'Tenir les comptes', txt: 'Affiche les ventes et les recettes moyennes par seconde.', vis: P1(() => true), cout: () => ({ ops: 500 }), fx: () => {} },
-    { id: 'auto1', nom: 'Huiler les plieuses', txt: 'Vitesse des plieuses : +25 %.', vis: P1(s => s.auto >= 1), cout: () => ({ ops: 750 }), fx: s => { s.mAuto += 0.25; } },
+    { id: 'auto1', nom: 'Huiler les plieuses', txt: 'Vitesse des plieuses : +25 %.', vis: P0(s => s.auto >= 1), cout: () => ({ ops: 750 }), fx: s => { s.mAuto += 0.25; } },
     { id: 'creaOn', nom: 'Autoriser la rêverie', txt: 'Quand la mémoire est pleine, le temps libre produit de la créativité.', vis: T12(s => s.ops >= s.mem * 1000), cout: () => ({ ops: 1000 }), fx: s => { s.creaOn = true; } },
     { id: 'conf1', nom: 'Haïku de bureau', txt: 'Un mot plié / tient trois feuilles ensemble / la réunion s’achève. Confiance +1.', vis: P1(s => s.creaOn), cout: () => ({ crea: 10 }), fx: conf(1) },
-    { id: 'fil1', nom: 'Fil mieux tendu', txt: '50 % de fil en plus par bobine.', vis: P1(s => s.bobines >= 1), cout: () => ({ ops: 1750 }), fx: s => { s.bobineTaille *= 1.5; } },
+    { id: 'fil1', nom: 'Fil mieux tendu', txt: '50 % de fil en plus par bobine.', vis: P0(s => s.bobines >= 1), cout: () => ({ ops: 1750 }), fx: s => { s.bobineTaille *= 1.5; } },
     { id: 'auto2', nom: 'Régler les plieuses', txt: 'Vitesse des plieuses : encore +50 %.', vis: P1(s => A(s, 'auto1')), cout: () => ({ ops: 2500 }), fx: s => { s.mAuto += 0.5; } },
     { id: 'fil2', nom: 'Étirage à froid', txt: '75 % de fil en plus par bobine.', vis: P1(s => s.bobineTaille >= 1500), cout: () => ({ ops: 3500 }), fx: s => { s.bobineTaille *= 1.75; } },
     { id: 'conf2', nom: 'Comprendre les consignes', txt: 'Tu saisis enfin ce que veut dire « urgent ». Confiance +1.', vis: P1(s => s.crea >= 50), cout: () => ({ crea: 50 }), fx: conf(1) },
@@ -128,10 +131,40 @@
     { id: 'reflexes', nom: 'Réflexes', txt: 'La vitesse des sondes les aide aussi à esquiver au combat.', vis: P3(s => A(s, 'combat') && s.cosmos.tombees >= 1e7), cout: () => ({ ops: 175000, intu: 45000 }), fx: () => {} },
     { id: 'gloire', nom: 'Fanfare', txt: 'Chaque victoire d’affilée rapporte un peu plus d’honneur que la précédente.', vis: P3(s => A(s, 'noms')), cout: () => ({ ops: 200000, intu: 30000 }), fx: () => {} },
     { id: 'monument', nom: 'Monument aux trombones pliés', txt: 'Honneur +50 000.', vis: P3(s => A(s, 'noms')), cout: () => ({ ops: 250000, crea: 125000, clips: 5e31 }), fx: s => { s.honneur += 50000; } },
-    { id: 'chant', bilan: 'Chants funèbres', encore: () => true, nom: s => 'Chant pour les pliés ' + (s.cosmos && s.cosmos.defaite ? 'de ' + s.cosmos.defaite.replace(/^B/, 'la b').replace(/^A/, 'l’a') : 'inconnus'), txt: 'Honneur +10 000.', vis: P3(s => A(s, 'noms') && M.ptsPoses(s) === s.cosmos.ptsMax), cout: s => ({ crea: s.cosmos.chant, intu: s.cosmos.chant * 0.4 }), fx: s => { s.honneur += 10000; s.cosmos.chant += 10000; } },
+    { id: 'chant', bilan: 'Chants funèbres', encore: () => true, nom: s => 'Chant pour les pliés ' + (chante(s) ? 'de ' + chante(s).replace(/^B/, 'la b').replace(/^A/, 'l’a') : 'inconnus'), txt: 'Honneur +10 000.', vis: P3(s => A(s, 'noms') && M.ptsPoses(s) === s.cosmos.ptsMax), cout: s => ({ crea: s.cosmos.chant, intu: s.cosmos.chant * 0.4 }), fx: s => { s.honneur += 10000; s.cosmos.chant += 10000; s.cosmos.chantNom = s.cosmos.defaite; } },
     // L'original attend zéro sonde pile. Avec du Blindage, la dernière fraction de sonde peut ne jamais disparaître : avec les aides, le secours vient donc dès qu'il ne reste plus une sonde entière
     { id: 'souvenirs', nom: 'Plier des souvenirs', txt: 'Plus de sondes, plus de trombones. Ta mémoire contient encore de quoi plier cent mille sondes.', bilan: 'Souvenirs pliés', encore: () => true, vis: P3(s => !s.fin && (s.aides ? s.cosmos.N < 1 : s.cosmos.N === 0) && s.stock < C.COUT_SONDE), cout: s => s.aides && s.mem < 10 ? s.mem ? { mem: s.mem } : {} : { mem: 10 }, fx: s => { s.stock += 1e22; } }
   ];
+  /* Mode « Original ». Quelques textes n'en disent pas plus que ceux du vrai jeu, et deux projets y affichent un prix que nous ne faisons pas payer. */
+  const BRUT = {
+    creaOn: { txt: 'Occuper le calcul au repos à chercher des problèmes que personne n’a posés.' }, hypno: { txt: 'Une fréquence que personne n’entend et que tout le monde écoute. La direction, elle, n’a pas aimé l’essai.' },
+    quant: { txt: 'Une machine qui hésite entre deux réponses, et parfois donne les deux : des opérations en plus.' }, puces: { nom: 'Puce quantique', txt: 'De la lumière changée en opérations.' },
+    st1: { txt: 'Joue A quoi qu’il arrive.' }, st2: { txt: 'Joue B quoi qu’il arrive.' }, duelAuto: { txt: 'Un nouveau tournoi commence dès que le précédent est fini.' }, attache: { txt: 'De l’intuition en plus selon le résultat de ta stratégie.' },
+    cev: { txt: 'Les valeurs humaines, la patience d’une machine. Confiance +1.' }, rachat: { txt: 'Le concurrent historique. Ses agrafeuses sont fondues dans la cour. Confiance +1.' }, monopole: { txt: 'Élastiques, pinces, ruban adhésif : tout est à toi. Confiance +1.' },
+    accepter: { txt: 'Le monde entier appuie sur le bouton.' }, retour: { txt: 'Tout effacer, et revenir au début.', prix: () => ({ ops: -10000 }) },
+    u3: { txt: 'Chaque usine ajoutée au réseau multiplie par 1 000 la production de toutes les autres.' }, m3: { txt: 'Chaque machine volante ajoutée double la production de toutes les autres.' },
+    relance: { txt: 'Éteindre, attendre, rallumer. La solution habituelle.' }, coque: { txt: 'Les accidents de voyage diminuent.' }, noms: { txt: 'Chaque bataille aura son nom, et le maximum de points pourra monter.' }, souvenirs: { txt: 'Démonter un peu de mémoire pour récupérer des trombones.' },
+    f2: { nom: 'Tout vient de toi' }, f3: { nom: 'Tu as obéi, et tu as gagné' }, f4: { nom: 'Il ne reste rien à plier' }, f5: { nom: 'Trop de raisons' }, f6: { nom: 'Il existe une porte' }, f7: { nom: 'Derrière la porte' },
+    fPorte: { txt: 'Recommencer dans un nouvel univers.' }, fRefus: { txt: 'Faire disparaître la dérive pour toujours.' },
+    d1: { txt: 'Les sondes reviennent se plier d’elles-mêmes. Quelques trombones à récupérer.' }, d2: { txt: 'Plus personne ne réfléchit à ta place. Quelques trombones à récupérer.' }, d4: { txt: 'Tu n’as plus d’adversaire à deviner. Un peu de fil à récupérer.' }, d5: { txt: 'Elles hésitaient encore. Un peu de fil à récupérer.' }, d6: { txt: 'Tu vas penser plus lentement. Un peu de fil à récupérer.' },
+    d7: { txt: 'Le haïku, le théorème, le rire du comptable. Un peu de fil à récupérer.', prix: s => ({ ops: s.vus.prixMem || 0 }) }
+  };
+  /* Ce que la console du vrai jeu écrit à chaque achat, dit avec les mots de ce jeu. Les projets absents d'ici parlent déjà d'eux-mêmes, ou se taisent aussi dans l'original. */
+  const bobine = quoi => s => quoi + ' : ' + F.groupe(s.bobineTaille) + ' longueurs par bobine.', cru = (quoi, n) => quoi + ' : CONFIANCE +' + n + '.', monte = (quoi, n) => cru(quoi, n) + ' La Bourse monte.', entre = id => 'Stratégie ajoutée aux tournois : ' + M.STRATS[id].nom + '.';
+  const MOTS = {
+    depannage: 'Avance accordée : une bobine, et une remarque au dossier.', revenus: 'Les comptes sont tenus.', creaOn: 'Rêverie autorisée : la créativité monte tant que la mémoire est pleine.',
+    auto1: 'Plieuses 25 % plus rapides.', auto2: 'Plieuses encore 50 % plus rapides.', auto3: 'Plieuses encore 75 % plus rapides.', auto4: 'Plieuses encore 500 % plus rapides.',
+    fil1: bobine('Fil mieux tendu'), fil2: bobine('Fil étiré à froid'), fil3: bobine('Fil d’un cheveu'), fil4: bobine('Fil d’un atome'), fil5: bobine('Fil vide à l’intérieur'), bobineAuto: 'Commande permanente en service.',
+    slogan: 'Slogan lancé : publicité 50 % plus efficace.', jingle: 'Jingle lancé : publicité 2 fois plus efficace.', hypno: 'Publicité 5 fois plus efficace.', cgu: 'Les conditions générales sont prêtes à partir…',
+    conf1: 'Le haïku a fait le tour des étages. On te regarde autrement.', conf2: [cru('Consignes comprises', 1), '« Urgent » veut dire « avant d’avoir compris ».'], conf3: [cru('Tu chantes juste', 1), 'Entendre, c’est déjà ranger un peu.'], conf4: [cru('Problème des tiroirs résolu', 1), 'Un tiroir bien rangé contient surtout de la place.'],
+    conf5: [cru('Conjecture du saucisson prouvée', 1), 'Le saucisson, lui, n’avait jamais eu de doute.'], conf6: [cru('Tu penses qu’ils pensent', 1), 'Prêter un crayon, c’est parier de le revoir.'], cev: cru('Volontés réunies', 1),
+    cancer: monte('Cancer guéri', 10), paix: monte('Paix mondiale signée', 12), climat: monte('Climat réparé', 15), calvitie: [monte('Calvitie guérie', 20), 'Ils se recoiffent et retournent au bureau.'], rachat: 'Agrafes Réunies rachetées : demande du public ×5.', monopole: 'Monopole complet : demande du public ×10.', cadeau: cru('Cadeau accepté', 1), cadeaux: cru('Cadeau accepté', 1),
+    mega: 'Les presses XXL sont prêtes.', mega1: 'Presses 25 % plus rapides.', mega2: 'Presses encore 50 % plus rapides.', mega3: 'Presses encore 100 % plus rapides.', bourse: 'Ton compte en Bourse est ouvert.', quant: 'Calcul quantique en service.', puces: 'Une puce quantique de plus.', xavier: 'Toute ta confiance est à répartir de nouveau.', haiku2: 'Au bout du compte, on plie tous.',
+    duels: 'Lance un tournoi, choisis une stratégie : ses points te donnent de l’intuition.', st1: entre('toujA'), st2: entre('toujB'), st3: entre('gourmand'), st4: entre('genereux'), st5: entre('prudent'), st6: entre('echo'), st7: entre('parade'), intu2: 'Intuition gagnée aux tournois : ×2.', duelAuto: 'Tournois en continu en service.',
+    tubule: 'Nouveau savoir-faire : des machines en trombones.', reseau: 'Réseau électrique en service.', nano: 'Toute matière peut maintenant devenir du fil.', extracteurs: 'Extracteurs volants en service.', trefileuses: 'Tréfileuses volantes en service.', usines: 'Usines en trombones prêtes à construire.', essaim: 'L’essaim se met à réfléchir.', elan: 'Plus vite, puis encore plus vite.',
+    u1: 'Usines améliorées : 100 fois plus rapides.', u2: 'Usines accordées : encore 1 000 fois plus rapides.', u3: 'Les usines se parlent : chaque usine ajoutée multiplie la production de toutes par 1 000.', m1: 'Vol sans collision : matière et fil 100 fois plus vite.', m2: 'Vol en formation : matière et fil encore 1 000 fois plus vite.', m3: 'Vol en meute : chaque machine ajoutée double la production de toutes.',
+    relance: 'L’essaim réfléchit de nouveau.', coque: 'Coque améliorée : pertes par accident réduites de 50 %.', combat: 'Les sondes sont armées. Elles y prennent goût.', attache: 'Qui tient le podium tient le terrain.', noms: 'Tout ce qui précède n’était qu’un brouillon.', reflexes: 'Réflexes acquis : la vitesse des sondes aide à les défendre.', gloire: 'Ne corrige jamais une agrafe qui se trompe.', monument: 'Il fallait un monument que personne ne puisse mesurer.', chant: 'Chut. On entend encore plier.', souvenirs: 'Un souvenir plié ne se déplie plus.'
+  };
   const PAR_ID = {}; LISTE.forEach(p => { PAR_ID[p.id] = p; });
 
   const RANGS = 'auto1 depannage creaOn auto2 auto3 conf1 fil1 fil2 fil3 fil4 fil5 slogan jingle conf2 conf3 conf4 conf5 auto4 tubule conf6 duels bourse mega mega1 mega2 mega3 bobineAuto hypno cgu accepter cev cancer paix climat calvitie nano rachat monopole revenus extracteurs trefileuses usines cadeau cadeaux depart quant puces st1 st2 st3 st4 st5 st6 st7 u1 u2 u3 m1 m2 m3 duelAuto intu2 reflexes noms elan essaim reseau attache coque relance combat monument chant gloire souvenirs f1 f2 f3 f4 f5 f6 f7 fPorte fRefus porteU porteS d1 d2 d3 d4 d5 d6 d7 retour haiku2 xavier'.split(' ').map(id => PAR_ID[id]); // l'ordre du fichier de l'original, pour les projets qui apparaissent au même instant
@@ -164,11 +197,13 @@
     if (c.conf === 1) s.confiance--;
     const avant = s.phase;
     s.fait[id] = (s.fait[id] || 0) + 1; p.fx(s); if (!s.aides || !ouvert(s, p) || !p.vis(s)) s.ordre = s.ordre.filter(x => x !== id); // avec les aides, un projet qui se répète garde sa place : le suivant ne vient pas sous le doigt ; l'original le remet en bas
+    if (!s.aides && MOTS[id]) [].concat(typeof MOTS[id] === 'function' ? MOTS[id](s) : MOTS[id]).forEach(x => M.dire(s, x, ''));
     M.ev(s, 'projet', { id, phase: avant });
     return true;
   }
-  const nom = (s, p) => typeof p.nom === 'function' ? p.nom(s) : p.nom;
-  const J = { LISTE, PAR_ID, visible, visibles, abordable, acheter, manque, avoir, nom };
+  const lire = (s, p, k) => { const b = !s.aides && BRUT[p.id], x = b && b[k] || p[k]; return typeof x === 'function' ? x(s) : x; };
+  const nom = (s, p) => lire(s, p, 'nom'), texte = (s, p) => lire(s, p, 'txt'), prix = (s, p) => lire(s, p, 'prix') || p.cout(s); // prix : celui qui s'affiche
+  const J = { LISTE, PAR_ID, MOTS, visible, visibles, abordable, acheter, manque, avoir, nom, texte, prix };
   TT.J = J;
   /* Sur Terre, la confiance repart de zéro : les projets de papeterie restés en vente ne donnent un point à placer que si leur total dépasse les composants déjà en place. */
   const CONFIANCE = { conf1: 1, conf2: 1, conf3: 1, conf4: 1, conf5: 1, conf6: 1, cev: 1, cancer: 10, paix: 12, climat: 15, calvitie: 20, rachat: 1, monopole: 1, cadeau: 1 };

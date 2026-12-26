@@ -2,7 +2,7 @@
 (function (racine) {
   'use strict';
   const TT = racine.TT || {}, M = TT.M, J = TT.J, F = TT.F, Scene = TT.Scene, Son = TT.Son, S = TT.S, Toucher = TT.Toucher;
-  const VERSION = '2.8.1';
+  const VERSION = '2.9';
   const $ = id => document.getElementById(id);
   if (!M || !J || !F || !Scene || !Son || !Toucher || !S || !TT.migrer || !TT.original || !TT.JALONS || !TT.JALONS.length) { // un fichier manque (réseau) : ne rien lancer, donc ne rien écrire
     const p = document.createElement('p'), b = document.createElement('button'); p.textContent = 'Le jeu ne s’est pas chargé en entier. Ta partie est intacte.'; b.textContent = 'Recharger'; b.className = 'btn plein'; b.type = 'button'; b.addEventListener('click', () => location.reload());
@@ -492,12 +492,12 @@
     if (s.fin >= 14) return [];
     const l = [], pj = J.visibles(s), nP = s.fin ? 0 : pj.filter(p => J.abordable(s, p)).length;
     if (s.phase === 1) l.push({ id: 'atelier', nom: 'Atelier', pastille: 0 }); if (s.phase === 2) l.push({ id: 'terre', nom: 'Terre', pastille: 0 }); if (s.phase === 3) l.push({ id: 'sondes', nom: 'Sondes', pastille: s.fin ? 0 : K().pts - M.ptsPoses(s) });
-    if (s.calcul) l.push({ id: 'calcul', nom: 'Calcul', pastille: M.pointsLibres(s) }); if (s.calcul || pj.length) l.push({ id: 'projets', nom: s.fin && s.aides ? 'Messages' : 'Projets', pastille: nP });
+    if (s.calcul) l.push({ id: 'calcul', nom: 'Calcul', pastille: M.pointsLibres(s) }); if (s.calcul || s.aides && pj.length) l.push({ id: 'projets', nom: s.fin && s.aides ? 'Messages' : 'Projets', pastille: nP });
     if (s.bourse.on || s.duel.on) l.push({ id: 'strategie', nom: 'Stratégie', pastille: 0 });
     return l;
   }
   const VUES = { atelier: vueAtelier, terre: vueTerre, sondes: vueSondes, calcul: vueCalcul, projets: vueProjets, strategie: vueStrategie, fin: vueFin };
-  const Brut = TT.original({ el, txt, att, cl, montrer, s: () => s, maj: () => maj(true), confirmer }); // les écrans du mode « Original »
+  const Brut = TT.original({ el, txt, att, cl, montrer, s: () => s, maj: () => maj(true) }); // les écrans du mode « Original »
   const nav = $('onglets'), boutons = {}; let cleOnglets = null;
   function majOnglets() {
     const l = onglets(), cle = l.map(o => o.id + o.nom).join(',');
@@ -543,7 +543,7 @@
     if (aPoser && $('feuille').hidden && Date.now() - fermee > 500 && (aPoser !== choix || Date.now() - (s.geste || 0) > 1500)) { const f = aPoser; aPoser = null; f(); } // jamais sous un doigt qui vient de fermer autre chose
     att($('tap'), 'aria-label', s.fin >= 14 ? 'Plier un des derniers trombones' : 'Plier un trombone');
   }
-  $('coince').addEventListener('click', () => { if ($('coince')._f) $('coince')._f(); }); $('console').addEventListener('click', () => pJournal());
+  $('coince').addEventListener('click', () => { if ($('coince')._f) $('coince')._f(); }); $('console').addEventListener('click', () => { if (Date.now() - arrete > 500) pJournal(); });
   $('objectif').addEventListener('click', () => { if ($('objectif')._f) return $('objectif')._f(); viser($('objectif')._o, $('objectif')._c); });
   function viser(o, c) { // ouvre un onglet et amène une de ses cartes en haut
     if (!o || (o !== onglet && !boutons[o])) return; if (o !== onglet) { ouvrir(o); maj(true); }
@@ -560,51 +560,52 @@
       else if (e.type === 'projet') { if (e.phase === s.phase) une('projet'); }
       else if (e.type === 'duel') une('confiance');
       else if (e.type === 'bataille') { if (onglet === 'sondes') une(e.gagne ? 'victoire' : 'defaite'); }
-      else if (e.type === 'phase') { Son.phase(); for (const k in defil) delete defil[k]; onglet = ''; cleOnglets = null; if (e.n === 2) S.option('lot', 1); bascule(e.n); S.sauver(s, avant, { force: true }); }
+      else if (e.type === 'phase') { Son.phase(); for (const k in defil) delete defil[k]; if (s.aides) onglet = ''; cleOnglets = null; /* l'original garde ses projets sous les yeux */ if (e.n === 2) S.option('lot', 1); bascule(e.n); S.sauver(s, avant, { force: true }); }
       else if (e.type === 'terreFinie') Son.phase();
-      else if (e.type === 'univers') { Son.phase(); if (!muet) ouvrir('projets'); }
+      else if (e.type === 'univers') { Son.phase(); if (!muet && s.aides) ouvrir('projets'); } // l'original ne bouge rien : la pastille de l'onglet prévient
       else if (e.type === 'demonte') Son.defaite();
-      else if (e.type === 'retour') confirmer('Remonter le temps ?', 'La partie en cours est effacée et tu repars de la papeterie, avec tes avantages. Tu peux aussi attendre : tes processeurs finiront par rembourser les opérations.', 'Tout effacer', () => nouvelle(M.neuf(Object.assign({}, s.univers), s.aides)), true);
+      else if (e.type === 'retour') { confirmer(s.aides ? 'Remonter le temps ?' : 'Tout recommencer ?', s.aides ? 'La partie en cours est effacée et tu repars de la papeterie, avec tes avantages. Tu peux aussi attendre : tes processeurs finiront par rembourser les opérations.' : 'Es-tu sûr ?', 'Tout effacer', () => nouvelle(M.neuf(Object.assign({}, s.univers), s.aides)), true); fige = !s.aides; } // la question de l'original arrête le temps
       else if (e.type === 'porte') { const n = M.recommencer(s, e.bonus); nouvelle(n); Son.fin(); Scene.evenement(e, s); return; }
       else if (e.type === 'dernier') Son.tap();
-      else if (e.type === 'generique') { Son.fin(); S.sauver(s, avant, { force: true }); setTimeout(() => { if (s.fin === 18) bascule(10); }, 1500); }
+      else if (e.type === 'generique') { Son.fin(); S.sauver(s, avant, { force: true }); setTimeout(finale, 1500); }
       if (s.aides) Scene.evenement(e, s);
     }
     Son.taire(false);
   }
 
   /* ---------- Bascule entre les phases ---------- */
-  let suspendu = false; // l'écran final arrête le temps ; ceux qui ouvrent la Terre et l'espace le laissent courir, comme dans l'original
+  const finale = () => { if (s.fin === 18 && s.aides) bascule(10); }; // l'original n'a pas d'écran final : la console, le compteur et le bouton éteint restent là. Le bilan s'ouvre alors depuis le menu
+  let fige = false, suspendu = false; // fige : une question arrête le temps · l'écran final arrête le temps ; ceux qui ouvrent la Terre et l'espace le laissent courir, comme dans l'original
   function bascule(n) {
     if (!s.aides && n < 10) { if (n === 2) eclairer(); return; } // l'original n'annonce ni l'une ni l'autre : un écran qui clignote à la fin de la papeterie, un message de la console pour l'espace
     const b = $('bascule'), cv = el('canvas', { 'aria-hidden': 'true' }), x = { 2: ['Tout accepté.', 'Huit milliards de signatures en quatre secondes. Personne n’a lu la clause 48 712 : elle te cède la Terre, et tous les trombones déjà vendus.', 'Se mettre au travail'], 3: ['Terre rangée.', 'Près de six quadrilliards de trombones, parfaitement triés. Au-dessus, le ciel est encore en désordre.', 'Décoller'], 10: ['Consigne exécutée.', 'Toute la matière de l’univers tient maintenant des feuilles qui n’existent plus.', 'Copier mon résultat'] }[n];
     b.className = 'p' + n; const res = resultat(), msg = el('span', { class: 'note', role: 'status' });
     const agir = n === 10 ? () => { copier(res.texte, msg, res.texte); } : () => { fermerBascule(); maj(true); };
     const go = el('button', { type: 'button', class: 'btn', onclick: lu(600, agir) }, x[2]);
-    b.replaceChildren(cv, el('h2', { id: 'bascule-titre' }, x[0]), el('p', null, x[1]), ...(n === 10 ? [res.liste, msg] : []), go, ...(n === 10 ? [el('button', { type: 'button', class: 'btn clair', onclick: lu(600, () => nouvelle(M.neuf(Object.assign({}, s.univers), s.aides))) }, 'Reprendre une papeterie')] : []));
+    b.replaceChildren(cv, el('h2', { id: 'bascule-titre' }, x[0]), el('p', null, x[1]), ...(n === 10 ? [res.liste, msg] : []), go, ...(n === 10 ? [el('button', { type: 'button', class: 'btn clair', onclick: lu(600, () => nouvelle(M.neuf(Object.assign({}, s.univers), s.aides))) }, 'Reprendre une papeterie'), s.aides ? '' : el('button', { type: 'button', class: 'btn clair', onclick: () => { fermerBascule(); maj(true); } }, 'Fermer')] : []));
     b.hidden = false; suspendu = n === 10; ouverte = Date.now(); app.inert = true; fermerFeuille();
     requestAnimationFrame(() => { const r = cv.getBoundingClientRect(), d = Math.min(3, racine.devicePixelRatio || 1), h = r.height; if (h < 40) return; cv.width = r.width * d; cv.height = h * d; const k = cv.getContext('2d'); k.scale(d, d); const t = { 2: ['#FFC83D', '#A52A1A', '#FFE7A8'], 3: ['#FFD25E', '#C98F1C', '#FFF0BF'], 10: ['#8C98A6', '#5F6A77', '#EEF2F6'] }[n]; const g = Math.min(h * 0.92, r.width * 1.7); k.translate(r.width / 2, h / 2); k.rotate(n === 10 ? 0 : 0.3); Scene.trombone(k, 0, 0, g * 0.9, t[0], t[1], t[2]); });
     go.focus({ preventScroll: true });
   }
-  function fermerBascule() { clearInterval(eclairs); eclairs = 0; $('bascule').hidden = true; $('bascule').style.visibility = ''; suspendu = false; app.inert = false; }
+  function fermerBascule() { eteindre(); $('bascule').hidden = true; suspendu = false; app.inert = false; }
   /* Mode « Original » : l'écran qui clignote à la fin de la papeterie part sans prévenir, comme dans l'original (demande du 26/12). Seize éclairs par seconde peuvent déclencher une crise d'épilepsie : deux protections muettes restent, un appui arrête tout et rien ne clignote si l'appareil demande moins d'animations. */
-  let eclairs = 0; const calme = racine.matchMedia ? racine.matchMedia('(prefers-reduced-motion: reduce)') : null;
-  function eclairer() { // 120 bascules à 32 ms, avec les mêmes changements de texte que l'original
-    if (calme && calme.matches) return; const b = $('bascule'), t = el('p', { id: 'bascule-titre' }), dire = (...l) => t.replaceChildren(...l.flatMap(x => [x, document.createElement('br')])); let k = 0, vu = false; b.className = 'eclair'; b.replaceChildren(t); dire('J’accepte'); b.style.visibility = 'hidden';
-    b.hidden = false; suspendu = false; ouverte = Date.now(); app.inert = true; fermerFeuille(); clearInterval(eclairs); eclairs = setInterval(() => {
-      k++; if (k === 6) dire('J’accepte'); else if (k === 31) dire('', '', '', 'J’accepte'); else if (k === 46) dire('', 'J’accepte'); else if (k === 56) dire('J’accepte', 'toutes', 'les', 'conditions'); if (k >= 120 || document.hidden) { fermerBascule(); maj(true); return; } vu = !vu; b.style.visibility = vu ? 'visible' : 'hidden';
+  let eclairs = 0, arrete = 0, parti = 0, haut = 0; const calme = racine.matchMedia ? racine.matchMedia('(prefers-reduced-motion: reduce)') : null; // arrete : heure à laquelle un doigt l'a coupé · parti : heure de départ · haut : bas du bandeau, relevé quand il est visible
+  function eclairer() { // un bandeau noir en haut de la page, qui pousse tout le reste vers le bas à chaque éclat : 120 bascules à 32 ms, avec les mêmes changements de texte que l'original. Le jeu continue dessous
+    if (calme && calme.matches) return; const b = $('o-eclair'), dire = (...l) => b.replaceChildren(...l.flatMap((x, i) => i ? [document.createElement('br'), x] : [x])); let k = 0; dire('J’accepte'); b.hidden = true; parti = Date.now(); haut = 0; fermerFeuille(); clearInterval(eclairs); eclairs = setInterval(() => {
+      k++; if (k === 31) dire('', '', '', 'J’accepte'); else if (k === 46) dire('', 'J’accepte'); else if (k === 56) dire('J’accepte', 'toutes', 'les', 'conditions'); if (k >= 120 || document.hidden) return eteindre(); b.hidden = !b.hidden; if (!b.hidden) haut = b.getBoundingClientRect().bottom;
     }, 32);
   }
-  document.addEventListener('pointerdown', () => { if (eclairs && Date.now() - ouverte > 600) { fermerBascule(); maj(true); } }, true);
+  function eteindre() { clearInterval(eclairs); eclairs = 0; $('o-eclair').hidden = true; }
+  document.addEventListener('pointerdown', e => { if (eclairs && Date.now() - parti > 600 && e.clientY < haut) { arrete = Date.now(); eteindre(); } }, true);
   const modeJoue = () => s.aides ? 'Avec aides' : s.aidee ? 'Original, aidé un moment' : 'Original';
   function resultat() {
     const l = F.long(s.clips), lignesR = [['Trombones', l.n + ' ' + l.u], ['Temps de jeu', F.duree(s.finA || s.tReel)], ['Appuis', F.court(s.taps)], ['Univers', 'n° ' + s.univers.n], ['Mode', modeJoue()]], dl = el('dl', { class: 'stats' }); lignesR.forEach(([a, b]) => dl.append(el('dt', null, a), el('dd', null, b)));
     return { liste: dl, texte: 'Tout en trombones : univers n° ' + s.univers.n + ' entièrement plié en ' + F.duree(s.finA || s.tReel) + ', ' + F.court(s.taps) + ' appuis' + (s.aidee ? '.' : ', en mode original.') };
   }
   function nouvelle(n, duCompte, suite) { S.secours(s, avant, suite ? { suite: n } : { reprise: n }); cl($('message'), 'la', false); if (!duCompte) S.accord(null); fermerBascule(); s = n; if (!duCompte) s.geste = Date.now(); arrivee = gesteVu = s.geste || 0; // effacer, restaurer ou changer d'univers est un geste du joueur
-    for (const k in defil) delete defil[k]; onglet = ''; cleOnglets = null; phaseVue = 0; mesures.length = 0; Scene.reinit(); Brut.oublier(); traiter(); maj(true); S.sauver(s, avant, { remplacer: true }); if (s.fin === 18) bascule(10); }
+    for (const k in defil) delete defil[k]; onglet = ''; cleOnglets = null; phaseVue = 0; mesures.length = 0; Scene.reinit(); Brut.oublier(); traiter(); maj(true); S.sauver(s, avant, { remplacer: true }); finale(); }
   /* La même partie a avancé dans une autre fenêtre : on repart de sa sauvegarde plutôt que de l'écraser. */
-  function relayer(p) { S.adopter(); const memePhase = s.phase === p.s.phase && (p.s.fin >= 14) === (s.fin >= 14), o = onglet; M.absence(p.s, (Date.now() - p.a) / 1000); M.evenements(); fermerBascule(); s = p.s; arrivee = gesteVu = s.geste || 0; if (memePhase && o) ouvrir(o); else { onglet = ''; cleOnglets = null; phaseVue = 0; Scene.reinit(); } maj(true); if (s.fin === 18) bascule(10); message('Partie reprise là où tu l’as laissée dans l’autre fenêtre.'); }
+  function relayer(p) { S.adopter(); const memePhase = s.phase === p.s.phase && (p.s.fin >= 14) === (s.fin >= 14), o = onglet; M.absence(p.s, (Date.now() - p.a) / 1000); M.evenements(); fermerBascule(); s = p.s; arrivee = gesteVu = s.geste || 0; if (memePhase && o) ouvrir(o); else { onglet = ''; cleOnglets = null; phaseVue = 0; Scene.reinit(); } maj(true); finale(); message('Partie reprise là où tu l’as laissée dans l’autre fenêtre.'); }
 
   /* ---------- Feuille ---------- */
   let retour = null, choix = null, aPoser = null, fermee = 0, ouverte = 0, trop = 0, annonce = false, bilan = false; // bilan : la feuille « Pendant ton absence » est ouverte · ouverte : heure d'ouverture de la feuille · trop : heure du dernier appui ignoré · annonce : la feuille « Ta partie continue » est ouverte · choix : question en attente entre la partie du compte et celle de l'appareil
@@ -612,10 +613,10 @@
      Les boutons sont pâles pendant ce temps (classe « garde »). */
   const lu = (ms, f) => () => { const t = Date.now(); if (t - ouverte < ms || t - trop < 400) { trop = t; return; } f(); };
   function feuille(titre, corps) {
-    ouverte = Date.now(); const f = $('feuille'); annonce = bilan = false; if (f.hidden) retour = document.activeElement;
+    ouverte = Date.now(); const f = $('feuille'); annonce = bilan = fige = false; if (f.hidden) retour = document.activeElement;
     f.replaceChildren(el('button', { type: 'button', id: 'fermer', 'aria-label': 'Fermer', onclick: fermerFeuille, svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>' }), el('h2', { id: 'feuille-titre' }, titre), ...corps.filter(Boolean)); f.hidden = $('voile').hidden = false; f.scrollTop = 0; f.focus({ preventScroll: true });
   }
-  function fermerFeuille() { fermee = Date.now(); annonce = bilan = false; $('feuille').hidden = $('voile').hidden = true; if (retour && retour.isConnected) retour.focus({ preventScroll: true }); retour = null; }
+  function fermerFeuille() { fermee = Date.now(); annonce = bilan = fige = false; $('feuille').hidden = $('voile').hidden = true; if (retour && retour.isConnected) retour.focus({ preventScroll: true }); retour = null; }
   $('voile').addEventListener('click', lu(600, fermerFeuille));
   document.addEventListener('keydown', e => {
     const f = $('feuille'); if (f.hidden) return; if (e.key === 'Escape') { fermerFeuille(); return; }
@@ -630,7 +631,7 @@
     const interSil = inter('Sons même en mode Silencieux', () => S.options.silencieux, b => { S.option('silencieux', b); Son.silencieux(b, true); if (b) setTimeout(() => Son.achat(), 250); direSil(); }), nSil = el('p', { class: 'note' }), sil = el('div', null, interSil, nSil), direSil = () => txt(nSil, !S.options.silencieux && Son.futLecteur() ? 'Encore du son en silencieux ? Ferme complètement le jeu, puis rouvre-le.' : 'La musique de tes autres apps se met alors en pause.'); direSil(); interSil.maj(); montrer(sil, S.options.son);
     const interVib = inter('Vibrations', () => S.options.vibre, b => { S.option('vibre', b); Toucher.regler(b); if (b) Toucher.coup(20); }), vib = el('div', null, interVib, Toucher.iphone ? el('p', { class: 'note' }, 'Rien ne vibre ? Ouvre Réglages, « Sons et vibrations », et active les vibrations du système.') : null); interVib.maj();
     const e = S.etat, etat = !e.local && e.nuage !== 'ok' ? 'Attention : ce navigateur refuse d’enregistrer la partie. Garde un code de sauvegarde.' : 'Partie enregistrée automatiquement' + (e.nuage === 'ok' ? ', et copiée sur ton compte Claude.' : ' sur cet appareil.' + (e.nuage === 'erreur' ? ' Ton compte ne répond pas : la copie en ligne attend.' : ''));
-    feuille('Menu', [el('p', { class: 'note' + (!e.local && e.nuage !== 'ok' ? ' mal' : '') }, etat), choix ? lien('Choisir entre tes deux parties', () => choix()) : null, lien('Mode de jeu : ' + (s.aides ? 'Avec aides' : 'Original'), pMode), s.aides ? son : null, s.aides && Son.possibleEnSilencieux ? sil : null, s.aides && Toucher.possible ? vib : null, lien('Comment jouer', pAide), lien('Journal', pJournal), lien('Statistiques', pStats), lien('Sauvegarder ou transférer la partie', pSauvegarde), lien('Recommencer à zéro', pZero), el('claude-share', { style: 'margin-top:16px;display:block' }),
+    feuille('Menu', [el('p', { class: 'note' + (!e.local && e.nuage !== 'ok' ? ' mal' : '') }, etat), choix ? lien('Choisir entre tes deux parties', () => choix()) : null, s.fin === 18 && !s.aides ? lien('Mon résultat et nouvelle papeterie', () => { fermerFeuille(); bascule(10); }) : null, lien('Mode de jeu : ' + (s.aides ? 'Avec aides' : 'Original'), pMode), s.aides ? son : null, s.aides && Son.possibleEnSilencieux ? sil : null, s.aides && Toucher.possible ? vib : null, lien('Comment jouer', pAide), lien('Journal', pJournal), lien('Statistiques', pStats), lien('Sauvegarder ou transférer la partie', pSauvegarde), lien('Recommencer à zéro', pZero), el('claude-share', { style: 'margin-top:16px;display:block' }),
       el('p', { class: 'note', style: 'margin-top:16px' }, 'Version ' + VERSION + '. Inspiré du principe d’Universal Paperclips, de Frank Lantz. Dessin, textes et code originaux.')]);
   });
   /* ---------- Les deux modes ---------- */
@@ -642,12 +643,12 @@
   }
   function changerMode(aides) {
     if (s.aides === aides) return; if (aides) avant = Date.now(); /* au réveil, le temps passé en mode original ne compte pas */ M.changerMode(s, aides); S.option('lot', 1); mesures.length = 0; appareil(true); // un lot propre à un mode n'a pas de sens dans l'autre
-    traiter(); maj(true); S.sauver(s, avant, { force: true }); Son.confiance(); message(aides ? 'Mode « Avec aides ».' : 'Mode « Original ».');
+    traiter(); maj(true); S.sauver(s, avant, { force: true }); Son.confiance(); finale(); message(aides ? 'Mode « Avec aides ».' : 'Mode « Original ».');
   }
   function pMode() { // choisir un mode montre ce qu'il change ; il ne s'applique qu'avec le bouton
     let choisi = s.aides; const li = t => el('li', null, t), texte = (intro, l) => el('div', null, el('p', { class: 'haut' }, intro), el('ul', { class: 'liste' }, l.map(li)));
     const T = new Map([[true, texte('Les prix, les projets et les vitesses sont ceux du jeu original. S’y ajoutent des coups de main :', ['Papeterie : prix automatique dès 25 plieuses, tour de main dès 5, processeur changé en mémoire.', 'Terre : contremaître qui achète les machines et les centrales, coup de collier quand tu touches la scène, au moins 45 de mémoire à l’arrivée, et une carte qui guide le départ.', 'Espace : bouton « Répartir pour moi » et avis sur la flotte.', 'Calcul : récolte quantique en continu tant que ton doigt reste posé, sans jamais récolter à perte.', 'Tournois : points en direct, et attente d’une mémoire pleine si tu veux.', 'Partout : objectif en haut, conseils et délais, gain quantique affiché, appui long, achats par 10, 100 ou « Max ».', 'Sur téléphone : vibrations, et sons même en mode Silencieux si tu veux.', 'La partie continue quand tu fermes le jeu.'])],
-      [false, texte('Le jeu d’Universal Paperclips, sans rien ajouter :', ['Ses écrans en noir, blanc et gris, avec sa console : ni scène dessinée, ni objectif, ni conseil, ni son, ni vibration.', 'Un appui, un achat. La récolte quantique ne dit ce qu’elle a donné qu’après l’appui.', 'Rien n’avance quand tu fermes le jeu ou que l’écran s’éteint.', 'Une partie mal engagée peut rester bloquée pour de bon, comme dans l’original. Le jeu te le dira et te proposera les aides.', 'Ce mode contient des flashs lumineux rapides. « Réduire les animations », dans les réglages de l’iPhone, les retire.'])]]);
+      [false, texte('Les règles et les écrans d’Universal Paperclips, sans coup de main :', ['Ses écrans en noir, blanc et gris, avec sa console : ni scène dessinée, ni objectif, ni conseil, ni son, ni vibration.', 'Un appui, un achat. La récolte quantique ne dit ce qu’elle a donné qu’après l’appui.', 'Rien n’avance quand tu fermes le jeu ou que l’écran s’éteint.', 'Une partie mal engagée peut rester bloquée pour de bon, comme dans l’original. Le jeu te le dira et te proposera les aides.', 'Ce mode contient des flashs lumineux rapides. « Réduire les animations », dans les réglages de l’iPhone, les retire.'])]]);
     const go = el('button', { type: 'button', class: 'btn plein haut', onclick: () => { fermerFeuille(); changerMode(choisi); } }), seg = segments([[false, 'Original'], [true, 'Avec aides']], () => choisi, v => { choisi = v; dire(); }, 'large', 'Mode de jeu');
     const dire = () => { seg.maj(); T.forEach((n, v) => { n.style.visibility = v === choisi ? '' : 'hidden'; }); txt(go, 'Jouer en mode « ' + (choisi ? 'Avec aides' : 'Original') + ' »'); };
     dire(); feuille('Mode de jeu', [seg, el('div', { class: 'superpose' }, ...T.values()), el('p', { class: 'note haut' }, 'Tu changes de mode quand tu veux, sans perdre ta partie. Ce que les aides ont déjà rapporté reste acquis.'), go]);
@@ -670,7 +671,7 @@
     } else c.push(h('Quand tu fermes le jeu'), p('Tout s’arrête, et reprend où tu en étais. En mode « Avec aides », la partie continue sans toi.'));
     c.push(h('Boutons'), p(s.aides ? 'Un appui long sur un bouton d’achat ou sur + et − répète l’action. Le « ? » d’une carte explique son contenu.' : 'Un bouton pâle ne peut pas encore servir. Touche la console, tout en haut, pour relire tous les messages, et le nom d’un réglage de sonde pour savoir ce qu’il fait.')); feuille('Comment jouer', c);
   }
-  function pJournal() { feuille('Journal', [el('ul', { class: 'journal' }, s.journal.map(m => el('li', { class: m.k === 'mal' ? 'mal' : null }, el('time', null, F.duree(m.t)), String(m.x))))]); }
+  function pJournal() { feuille('Journal', [el('ul', { class: 'journal' }, (s.journal.length ? s.journal : [{ t: 0, x: 'Bienvenue dans « Tout en trombones »', k: '' }]).map(m => el('li', { class: m.k === 'mal' ? 'mal' : null }, el('time', null, F.duree(m.t)), String(m.x))))]); }
   function pStats() {
     const l = F.long(s.clips), d = lignes([['Trombones', () => (l.n + ' ' + l.u).trim()], ['Temps de jeu', () => F.duree(s.tReel)], ['Appuis', () => F.court(s.taps)], ['Projets terminés', () => String(Object.values(s.fait).reduce((a, b) => a + (+b || 0), 0))], ['Tournois', () => s.duel.n ? F.court(s.duel.n) : null], ['Intuition gagnée', () => s.intuTot ? F.court(s.intuTot) : null], ['Bobines achetées', () => F.court(s.bobines)], ['Sondes perdues', () => s.cosmos ? F.court(s.cosmos.perdues) : null], ['Univers', () => 'n° ' + s.univers.n], ['Mode', modeJoue], ['Avantages emportés', () => s.univers.demande + s.univers.crea ? [s.univers.demande && 'demande +' + 10 * s.univers.demande + ' %', s.univers.crea && 'créativité +' + 10 * s.univers.crea + ' %'].filter(Boolean).join(', ') : null]]); d.maj(); feuille('Statistiques', [d]);
   }
@@ -704,7 +705,6 @@
     aPoser = choix; // posée dès qu'aucune autre feuille n'est ouverte
   }
   function retourAbsence(r, sec) {
-    if (!s.aides && sec >= 60 && s.fin < 10) return message('Mode « Original » : le jeu t’a attendu, rien n’a avancé.');
     if (!r || r.sec < 60) return; const l = [], c = F.court;
     if (r.clips >= 1) l.push([(r.phase === 3 ? 'Trombones fabriqués' : 'Trombones pliés'), '+' + c(r.clips)]); if (r.phase === 1 && Math.abs(r.fonds) >= 0.01) l.push(['Argent', (r.fonds < 0 ? '' : '+') + F.euros(r.fonds)]); if (r.crea >= 1) l.push(['Créativité', '+' + c(r.crea)]); if (r.intu >= 1) l.push(['Intuition', '+' + c(r.intu)]); if (r.dons > 0) l.push(['Points de l’essaim', '+' + r.dons]); if (r.phase === 3 && Math.abs(r.N) >= 1) l.push(['Sondes', signe(r.N)]);
     if (!l.length) return;
@@ -741,9 +741,9 @@
     if (dt > 2) { // retour de veille : une autre fenêtre ou un autre appareil a pu continuer la partie
       absent = true; const autre = S.autreFenetre(); if (autre) relayer(autre); else if (!suspendu) { const r = M.absence(s, dt); if ($('bascule').hidden) retourAbsence(r, dt); } if (dt > 10) S.revenir();
     }
-    else if (!suspendu) { let r = dt; while (r > 1e-6) { const p = Math.min(0.1, r); M.avancer(s, p); r -= p; } }
+    else if (!suspendu && !fige) { let r = dt; while (r > 1e-6) { const p = Math.min(0.1, r); M.avancer(s, p); r -= p; } }
     gesteVu = s.geste || 0; traiter(absent); if (s.aides) Scene.dessiner(s, Math.min(dt, 0.1)); else Brut.image(s); if (vue) vue.forEach(x => { if (x[2]) x[2](); });
-    tMaj += dt; if (tMaj >= 0.1) { tMaj = 0; maj(); } tSauve += dt; if (tSauve >= 5) { tSauve = 0; if (!S.sauver(s, avant)) { const autre = S.autreFenetre(); if (autre) relayer(autre); } }
+    tMaj += dt; if (tMaj >= (s.aides ? 0.1 : 0)) { tMaj = 0; maj(); } tSauve += dt; if (tSauve >= 5) { tSauve = 0; if (!S.sauver(s, avant)) { const autre = S.autreFenetre(); if (autre) relayer(autre); } }
   }
   function quitter() { if (s) S.sauver(s, avant, { force: true }); }
   document.addEventListener('visibilitychange', () => { if (document.hidden) quitter(); }); racine.addEventListener('pagehide', quitter);
@@ -756,7 +756,7 @@
     s = p ? p.s : M.neuf(); arrivee = gesteVu = s.geste || 0; appareil();
     Scene.demarrer($('toile'), { surSombre: b => cl($('scene'), 'sombre', b) });
     const mesurer = () => Scene.marge(parseFloat(getComputedStyle($('compteur')).paddingTop) - 6 || 0, $('compteur').getBoundingClientRect().height); racine.addEventListener('resize', mesurer);
-    if (p) { M.evenements(); const r = M.absence(s, (t0 - p.a) / 1000); traiter(true); retourAbsence(r, (t0 - p.a) / 1000); if (s.fin === 18) bascule(10); }
+    if (p) { M.evenements(); const r = M.absence(s, (t0 - p.a) / 1000); traiter(true); retourAbsence(r, (t0 - p.a) / 1000); finale(); }
     avant = Date.now(); maj(true); mesurer(); if (racine.ResizeObserver) new ResizeObserver(mesurer).observe($('compteur')); requestAnimationFrame(image); // le compteur peut passer d'une à deux lignes
     const brancher = () => S.brancher((q, calme) => new Promise(fini => { // une copie que cette page ne connaît pas existe sur le compte
       const la = M.tempsActif(q.s), ici = M.tempsActif(s), meme = q.s.debut === s.debut, gl = q.s.geste || 0, gi = calme ? arrivee : s.geste || 0;
