@@ -48,7 +48,7 @@
   function neuf(univers, aides) {
     const s = {
       v: 2, graine: (Math.random() * 4294967296) >>> 0, phase: 1, t: 0, tReel: 0, tHors: 0, geste: 0, debut: Date.now(), attente: 0,
-      aides: aides !== false, aidee: aides !== false, prixAuto: false, contre: false, collier: 0, // prixAuto : le prix se règle seul · contre : le contremaître achète les machines · collier : élan donné par les appuis, de 0 à 1
+      aides: aides !== false, aidee: aides !== false, prixAuto: false, contre: false, contreT: 0, collier: 0, // prixAuto : le prix se règle seul · contre : le contremaître achète les machines · contreT : date de son dernier achat · collier : élan donné par les appuis, de 0 à 1
       clips: 0, stock: 0, fonds: 0, prix: 0.25, taps: 0, rang: 0,
       fil: 1000, bobineTaille: 1000, bobinePrix: 20, bobineBase: 20, bobineT: 0, bobineN: 0, bobines: 0, bobineAuto: false,
       auto: 0, mega: 0, pub: 0, mAuto: 1, mMega: 1, mPub: 1, mDem: 1, autoVu: false,
@@ -399,22 +399,39 @@
   }
   /* Contremaître : chaque seconde, il achète avec la réserve la machine qui manque à la chaîne.
      Le courant d'abord : une usine d'avance, et jamais une machine de plus sans les centrales qui la feront tourner, sinon l'Élan retombe à zéro.
-     Dès 50 usines, il met de côté les 1e21 trombones que demande « Usines qui se parlent ». */
-  const contreOuvert = s => s.aides && s.phase === 2 && !!s.fait.usines;
+     Dès 50 usines, il met de côté les 1e21 trombones que demande « Usines qui se parlent ». Il n'achète plus alors que de petites machines qui se remboursent avant la fin : une machine volante bon marché qui bloque la chaîne retarderait l'épargne elle-même.
+     Une fois la somme réunie, il n'y touche plus et ne dépense que l'excédent. */
+  const EPARGNE = 1e21, MENUE = 1e18, contreOuvert = s => s.aides && s.phase === 2 && !!s.fait.usines;
+  const vise = s => s.terre.n.usi >= 50 && !s.fait.u3, epargne = s => vise(s) && solProd(s) >= conso(s);
+  const contreManque = s => ['usi', 'sol', 'ext', 'tre'].find(k => !s.terre.n[k]); // une machine de chaque d'abord, l'usine en premier : c'est la plus chère
+  const contreAmorce = s => !s.terre.r.usi && s.stock + Object.values(s.terre.facture).reduce((a, x) => a + x, 0) < DEMARRAGE; // trop peu pour toute la chaîne : c'est l'objectif qui guide
+  function contreChoix(s) { // prochain achat { id, q, prix, ok }, ok s'il se paie tout de suite ; null : rien à acheter
+    const T = s.terre, n = T.n, MW = { ext: C.DRONE_MW, tre: C.DRONE_MW, usi: C.USINE_MW }, courant = solProd(s) >= conso(s);
+    if (ardeur(s) <= 0 && courant && (epargne(s) || n.ext <= n.tre * 1.3 && n.tre <= n.ext * 1.3)) return null; // tout l'essaim réfléchit : la chaîne est à l'arrêt, une machine de plus ne la relancerait pas. Il rétablit seulement un équilibre rompu, sinon l'essaim se désorganise
+    const dispo = epargne(s) ? s.stock >= EPARGNE ? s.stock - EPARGNE : Math.min(s.stock, MENUE) : s.stock, rend = (id, q) => { const prix = coutMachine(s, id, q); return { id, q, prix, ok: prix <= dispo }; };
+    const e = debit(s, 'ext'), t = debit(s, 'tre'), u = debit(s, 'usi');
+    let id = n.ext > n.tre * 1.3 ? 'tre' : n.tre > n.ext * 1.3 ? 'ext' : u <= Math.min(t, e) || n.usi < 50 && T.prixUsi < dispo * 0.3 ? 'usi' : t <= e ? 'tre' : 'ext', q = 1;
+    const c = coutMachine(s, id, 1), sol = x => Math.ceil((conso(s) + x - solProd(s)) / C.CENTRALE_MW); // centrales à bâtir avant x mégawatts de plus
+    if (epargne(s) && id !== 'usi' && s.stock < EPARGNE && 2 * c * n[id] > EPARGNE - s.stock) return { id, q, prix: c, ok: false }; // une paire coûte deux fois ce prix et accélère la chaîne d'un n-ième : elle ne se rembourserait pas avant la fin de l'épargne
+    if (c > dispo) { if (courant) return rend(id, 1); id = 'sol'; } else if (id !== 'usi') for (const L of [10, 100, 1000]) if (c * L * 1.5 < dispo / 6 && coutMachine(s, id, L) < dispo / 6) q = L; // le prix monte vite : on juge le lot sur son vrai prix, long à calculer, donc seulement s'il a une chance
+    if (solProd(s) < conso(s) + C.USINE_MW) { id = 'sol'; q = 1; for (const L of [10, 100]) if (coutMachine(s, 'sol', L) < dispo / 6) q = L; }
+    if (id !== 'sol') { let k = sol(q * MW[id]); if (k > 0 && q > 1 && coutMachine(s, 'sol', k) > dispo / 2) { q = 1; k = sol(MW[id]); } if (k > 0) { id = 'sol'; q = k; } }
+    return rend(id, q);
+  }
   function contremaitre(s) {
-    const T = s.terre, n = T.n, MW = { ext: C.DRONE_MW, tre: C.DRONE_MW, usi: C.USINE_MW }; if (T.matiere <= 0) return;
-    const manque = () => ['usi', 'sol', 'ext', 'tre'].find(k => !n[k]); // une machine de chaque d'abord, l'usine en premier : c'est la plus chère
-    if (manque()) { if (T.r.usi || s.stock + Object.values(T.facture).reduce((a, x) => a + x, 0) >= DEMARRAGE) while (manque() && acheterMachine(s, manque(), 1)) ; return; } // trop peu pour toute la chaîne : c'est l'objectif qui guide
-    for (let i = 0; i < 8; i++) {
-      const dispo = s.stock - (n.usi >= 50 && !s.fait.u3 && solProd(s) >= conso(s) ? 1e21 : 0); if (dispo <= 0) return;
-      const e = debit(s, 'ext'), t = debit(s, 'tre'), u = debit(s, 'usi');
-      let id = n.ext > n.tre * 1.3 ? 'tre' : n.tre > n.ext * 1.3 ? 'ext' : u <= Math.min(t, e) || n.usi < 50 && T.prixUsi < dispo * 0.3 ? 'usi' : t <= e ? 'tre' : 'ext', q = 1;
-      const c = coutMachine(s, id, 1), sol = x => Math.ceil((conso(s) + x - solProd(s)) / C.CENTRALE_MW); // centrales à bâtir avant x mégawatts de plus
-      if (c > dispo) { if (solProd(s) >= conso(s)) return; id = 'sol'; } else if (id !== 'usi') for (const L of [10, 100, 1000]) if (Math.max(c * L * 1.5, coutMachine(s, id, L)) < dispo / 6) q = L; // le prix monte vite : on juge le lot sur son vrai prix
-      if (solProd(s) < conso(s) + C.USINE_MW) { id = 'sol'; q = 1; for (const L of [10, 100]) if (coutMachine(s, 'sol', L) < dispo / 6) q = L; }
-      if (id !== 'sol') { let k = sol(q * MW[id]); if (k > 0 && q > 1 && coutMachine(s, 'sol', k) > dispo / 2) { q = 1; k = sol(MW[id]); } if (k > 0) { id = 'sol'; q = k; } }
-      if (coutMachine(s, id, q) > dispo || !acheterMachine(s, id, q)) return;
-    }
+    if (s.terre.matiere <= 0) return; const achat = (id, q) => { const n = acheterMachine(s, id, q); if (n) s.contreT = s.t; return n; };
+    if (contreManque(s)) { if (!contreAmorce(s)) while (contreManque(s) && achat(contreManque(s), 1)) ; return; }
+    for (let i = 0; i < 8; i++) { const c = contreChoix(s); if (!c || !c.ok || !achat(c.id, c.q)) return; }
+  }
+  /* Ce qu'il fait en ce moment, pour l'écran. fini : plus de matière · amorce : trop peu pour une première chaîne · epargne : il met de côté pour un projet, delai 0 quand le joueur peut l'acheter
+     repos : tout l'essaim réfléchit · attend : rien acheté depuis trois secondes, voici le prochain achat · achat : il achète au fur et à mesure. */
+  function contreEtat(s) {
+    const delai = prix => prix <= s.stock ? 0 : s.rProd > 0 ? (prix - s.stock) / s.rProd : Infinity, id = contreManque(s);
+    if (s.terre.matiere <= 0) return { etat: 'fini' };
+    if (id && contreAmorce(s)) return { etat: 'amorce' };
+    if (!id && vise(s) && (ardeur(s) > 0 || s.rProd > 0 || s.stock >= EPARGNE)) return { etat: 'epargne', delai: delai(EPARGNE) };
+    const c = id ? { id, q: 1, prix: coutMachine(s, id, 1) } : contreChoix(s); if (!c) return { etat: 'repos' };
+    return c.prix > s.stock && s.t - s.contreT >= 300 ? { etat: 'attend', id: c.id, q: c.q, prix: c.prix, delai: delai(c.prix) } : { etat: 'achat' };
   }
   function goulot(s) { // étape la plus lente, quand l'écart est net
     if (!s.terre || s.phase !== 2 || !s.terre.n.ext || !s.terre.n.tre || !s.terre.n.usi) return null;
@@ -596,7 +613,7 @@
     const donner = k => { s[k]++; if (s.essaim.dons > 0) s.essaim.dons--; }; while (s.mem < 45) donner('mem'); if (s.proc < 1) { donner('proc'); s.creaV = vitesseCrea(s.proc); }
     if (!s.fait.conf5 && s.proc < 2) s.crea = Math.max(s.crea, 200); // un seul processeur ne crée rien, et ce premier projet attend une conjecture à 200
   }
-  const extInutiles = s => s.terre.matiere <= 0 && s.terre.n.ext > 0 && !(s.essaim.on && s.mem * 1000 < C.OPS_DEPART); // sans extracteurs, l'essaim se désorganise : on les garde tant qu'il manque de la mémoire pour partir
+  const batManque = s => Math.max(0, Math.ceil((C.ENERGIE_DEPART - energieMax(s)) / C.BATTERIE)); // batteries à construire avant de pouvoir quitter la Terre
   function passerPhase2(s) { // les points non placés sont perdus, sauf pour qui arrive sans processeur : composants remis à plat puis conditions acceptées, la partie serait bloquée.
     // Les cadeaux au conseil ne viennent qu'à 101 millions de trombones : seule une partie convertie de la version 1 arrive avec moins, et sans ce minimum elle ne pourrait jamais payer d'usine
     s.vus.perdus = 0; if (s.aides) { if (s.proc < 1) s.essaim.dons += pointsLibres(s); completer(s); } else if (s.proc < 1) s.vus.perdus = pointsLibres(s); // perdus : rendus si le joueur prend les aides après coup
@@ -656,10 +673,73 @@
   function amorcer(s) {
     const T = s.terre, n = T.n, faire = (x, p, cible) => ({ x, p, onglet: 'terre', cible, un: /^Construis/.test(x) }), pret = Math.min(T.energie / 300, s.fil / 1e9);
     if (n.bat > 1 && s.stock + T.facture.ext + T.facture.tre + T.facture.usi + T.facture.sol < 1e8) return faire('Démonte tout, même les batteries', 0, 'demonter'); // une seule suffit, les suivantes ne laissent plus de quoi payer l'usine
-    if (n.usi) return pret >= 1 ? faire('Laisse tourner l’usine', 1, 'chaine') : faire('Démonte l’usine : il faut d’abord du fil', 0, 'demonter');
-    if (pret >= 1) return s.stock >= coutMachine(s, 'usi', 1) ? faire('Construis une usine : la batterie suffit', 1, 'chaine') : faire('Démonte tout, sauf la batterie', 0.8, 'demonter');
+    if (n.usi) return pret >= 1 ? faire('Laisse tourner l’usine', 1, 'usi') : faire('Démonte l’usine : il faut d’abord du fil', 0, 'demonter');
+    if (pret >= 1) return s.stock >= coutMachine(s, 'usi', 1) ? faire('Construis une usine : la batterie suffit', 1, 'usi') : faire('Démonte tout, sauf la batterie', 0.8, 'demonter');
     const q = ['sol', 'bat', 'ext', 'tre'].find(k => !n[k]); if (!q) return faire('Laisse la batterie se charger', 0.4 + 0.4 * borne(pret, 0, 1), 'energie');
-    const nom = { sol: 'une centrale', bat: 'une batterie', ext: 'un extracteur', tre: 'une tréfileuse' }[q]; return s.stock >= coutMachine(s, q, 1) ? faire('Construis ' + nom, ['sol', 'bat', 'ext', 'tre'].indexOf(q) / 10, q === 'sol' || q === 'bat' ? 'energie' : 'chaine') : faire('Démonte des machines pour payer ' + nom, 0, 'demonter');
+    const nom = { sol: 'une centrale', bat: 'une batterie', ext: 'un extracteur', tre: 'une tréfileuse' }[q]; return s.stock >= coutMachine(s, q, 1) ? faire('Construis ' + nom, ['sol', 'bat', 'ext', 'tre'].indexOf(q) / 10, q === 'sol' || q === 'bat' ? 'energie' : q) : faire('Démonte des machines pour payer ' + nom, 0, 'demonter');
+  }
+
+  function batir(s, q) { // objectif : une première machine de ce type
+    const c = coutMachine(s, q, 1), nom = { usi: 'une usine', sol: 'une centrale', ext: 'un extracteur', tre: 'une tréfileuse' }[q], p = Math.min(1, s.stock / c);
+    return s.stock < c && !s.terre.r.usi ? { x: 'Démonte des machines pour payer ' + nom, p, onglet: 'terre', cible: 'demonter' } : { x: 'Construis ' + nom, lot: q, p, onglet: 'terre', cible: q === 'sol' ? 'energie' : q };
+  }
+
+  /* Quitter la Terre, une fois toute sa matière extraite. Le projet demande trois choses à la fois : des trombones, des batteries pleines et des opérations.
+     partir() dit où en est chacune, et « pas », la prochaine chose à faire. L'objectif et la carte « Quitter la Terre » la lisent tous les deux : ils ne se contredisent jamais.
+     Un pas marqué « attend » se fait tout seul. « l » : les types de machines à démonter d'un coup ; jamais un seul type de machine volante, l'essaim s'en désorganiserait. */
+  const CHARGE = 180, MIETTES = 1e20; // plus de trois minutes de charge : quelques centrales de plus, presque gratuites à ce stade, valent mieux que l'attente
+  const SURPLUS = [0, 4000, 4000, 4000, 4000, 8000, 15000, 15000, 18000]; // opérations que l'on peut garder au-delà de la mémoire selon le nombre de puces, mesurées à dix récoltes par seconde
+  function renfort(s, id, reste) { // plus de dix minutes de travail pour ce type de machine, souvent parce qu'on l'a démonté trop tôt : de quoi descendre à trois. Rien n'est perdu, son prix est rendu au départ
+    const T = s.terre, n = T.n[id], P = Math.max(1, T.perf) * ardeurJoueur(s) * DEBIT[id] * T.m[id] * 100 * (id === 'usi' ? 1 : ardeur(s)), carre = id === 'usi' ? T.chaine ? 1000 : 0 : T.meute ? 2 : 0; if (!(P > 0) || reste < MIETTES) return null;
+    if (P * n * (carre ? carre * n : 1) * 600 >= reste) return null;
+    const vise = Math.ceil(carre ? Math.sqrt(reste / CHARGE / P / carre) : reste / CHARGE / P); let k = vise - n; if (id === 'usi') k = Math.min(k, 500); while (k > 1 && coutMachine(s, id, k) > s.stock / 2) k = Math.floor(k * 0.8);
+    return k >= 1 && k >= n / 10 && coutMachine(s, id, k) <= s.stock / 2 ? { id: 'renfort', q: id, n: k, prix: coutMachine(s, id, k), x: 'Construis ' + F.net(k) + (id === 'usi' ? k > 1 ? ' usines' : ' usine' : k > 1 ? ' tréfileuses' : ' tréfileuse') + (n ? ' de plus' : '') } : null;
+  }
+  function partir(s) {
+    if (s.phase !== 2 || s.terre.matiere > 0) return null;
+    const T = s.terre, n = T.n, f = T.facture, D = C.TROMBONES_DEPART, E = C.ENERGIE_DEPART, O = C.OPS_DEPART, riche = s.stock >= D, plein = T.energie >= E, prets = s.ops >= O;
+    const dedans = f.usi + f.ext + f.tre + f.sol, reste = T.brut + s.fil, man = batManque(s), sur = solProd(s) - conso(s), mem = Math.max(0, Math.ceil(O / 1000) - s.mem), charge = plein ? 0 : sur > 0 ? (E - T.energie) / sur : Infinity;
+    const plier = !riche && reste > MIETTES && s.stock + dedans < D, tirer = plier && T.brut > MIETTES && s.stock + dedans + s.fil < D, etat = essaimEtat(s), sync = etat === 'desordre' && s.intu >= 5000, dist = etat === 'ennui' && s.crea >= s.essaim.cout, utile = !prets && mem > 0 && s.essaim.on && (sync || dist || etat === 'actif' || etat === 'eteint'); // utile : l'essaim peut encore offrir la mémoire qui manque
+    const NOMS = { usi: 'usines', ext: 'extracteurs', tre: 'tréfileuses', sol: 'centrales' }, enleve = l => { l = l.filter(k => n[k]); return l.length ? { id: 'demonte', l, x: 'Démonte ' + (l.length > 1 && l.includes('sol') ? 'tout, sauf les batteries' : l.length > 1 ? l.slice(0, -1).map(k => NOMS[k]).join(', ') + ' et ' + NOMS[l[l.length - 1]] : 'les ' + NOMS[l[0]]), p: borne(s.stock / D, 0, 1) } : null; };
+    const pas = (() => {
+      if (!riche && s.stock + dedans + reste < D && f.bat > MIETTES) return { id: 'demonte', l: ['bat'], x: 'Trop de batteries : démonte-les', p: borne(s.stock / D, 0, 1) };
+      if (plier) {
+        if (tirer && n.tre && ardeur(s) <= 0) return { id: 'travail', x: 'Remets l’essaim au travail', p: borne(s.stock / D, 0, 1) };
+        const q = tirer && !n.tre ? 'tre' : !n.usi ? 'usi' : null, r = renfort(s, 'usi', D - dedans - s.stock) || tirer && renfort(s, 'tre', D - dedans - s.stock - s.fil); if (q && !r) return Object.assign(batir(s, q), { id: 'batir' });
+        if (r) return Object.assign(r, { p: borne(s.stock / D, 0, 1) });
+      }
+      if (man > 0) {
+        const prix = coutMachine(s, 'bat', man); if (prix <= s.stock / (plier ? 2 : 1)) return { id: 'bat', n: man, prix, x: man > 1 ? 'Achète les ' + F.net(man) + ' batteries du départ' : 'Achète la dernière batterie du départ', p: 1 - man / (E / C.BATTERIE) };
+        if (!plier) { const d = enleve(['usi', 'ext', 'tre', 'sol']); if (d) return d; }
+      }
+      if (!plein && man === 0 && charge > CHARGE || plier && T.energie <= 0 && sur < 0) {
+        const vite = Math.ceil(((E - T.energie) / CHARGE - sur) / C.CENTRALE_MW), part = s.stock / (plier ? 2 : 1), offre = k => ({ id: 'sol', n: k, prix: coutMachine(s, 'sol', k), x: 'Construis ' + F.net(k) + (k > 1 ? ' centrales de plus' : ' centrale de plus'), p: borne(T.energie / E, 0, 1) });
+        const k = [vite, Math.ceil(-sur / C.CENTRALE_MW)].find(x => x > 0 && coutMachine(s, 'sol', x) <= part);
+        if (k) return offre(k); if (sur < 0 || !plier) { const d = enleve(plier ? tirer ? [] : ['ext', 'tre'] : ['usi', 'ext', 'tre']); if (d) return d; } // trop cher : les machines devenues inutiles rendent leur courant et leurs trombones
+        let peu = Math.floor(maxMachine(s, 'sol') * 0.8); while (peu > 1 && coutMachine(s, 'sol', peu) > part) peu = Math.floor(peu * 0.8); if (sur < 0 && peu >= 1 && peu >= n.sol / 4) return offre(peu);
+      }
+      if (!prets && mem > 0) {
+        const l = Math.min(mem, pointsLibres(s)), p = borne(s.mem * 1000 / O, 0, 1);
+        if (l > 0) return { id: 'points', n: l, x: l > 1 ? 'Place ' + l + ' points en mémoire' : 'Place un point en mémoire', p };
+        if (etat === 'actif' && s.essaim.pos < 200 && !tirer) return { id: 'essaim', x: 'Fais réfléchir l’essaim', p };
+        if (sync && s.essaim.on) return { id: 'synchro', x: 'Synchronise l’essaim', p };
+        if (dist && s.essaim.on) return { id: 'distrait', x: 'Distrais l’essaim', p };
+      }
+      if (T.energie <= 0 && sur < 0) return { id: 'courant', attend: true, x: 'Pas assez de courant : construis des centrales', p: borne(solProd(s) / conso(s), 0, 1), cible: 'energie' };
+      if (plier) return { id: 'plier', attend: true, x: 'Finis de plier le fil restant', p: borne(s.stock / D, 0, 1) };
+      if (!plein) return { id: 'charge', attend: true, x: 'Laisse les batteries se charger', p: borne(T.energie / E, 0, 1) };
+      if (utile && etat === 'actif') return { id: 'reflechit', attend: true, x: 'L’essaim réfléchit : encore ' + mem + (mem > 1 ? ' barrettes' : ' barrette'), p: borne(s.mem * 1000 / O, 0, 1) };
+      if (!riche) { const d = enleve(['usi', 'ext', 'tre', 'sol']); if (d) return d; }
+      if (!prets && mem > 0) return s.quantOn && s.quant && s.mem * 1000 + SURPLUS[Math.min(8, s.quant)] >= O ? { id: 'puces', x: 'Récolte tes puces quantiques', p: borne(s.ops / O, 0, 1), onglet: 'calcul', cible: 'puces' }
+        : !s.essaim.on && s.ordre.includes('essaim') ? { id: 'projet', x: 'Achète « Esprit d’essaim »', p: borne(s.mem * 1000 / O, 0, 1), onglet: 'projets', cible: 'essaim' }
+        : etat === 'desordre' && s.essaim.on ? { id: 'intuition', x: 'Gagne 5 000 d’intuition aux tournois', p: borne(s.intu / 5000, 0, 1), onglet: 'strategie' }
+        : etat === 'ennui' && s.essaim.on ? { id: 'creation', attend: true, x: 'Laisse monter ta créativité', p: borne(s.crea / s.essaim.cout, 0, 1) }
+        : etat === 'vide' || etat === 'seul' || drones(s) < 200 ? { id: 'voler', n: 500, x: 'Rachète des machines volantes', p: borne(s.mem * 1000 / O, 0, 1) } : { id: 'memoire', x: 'Il te faut 120 de mémoire, tu en as ' + s.mem, p: borne(s.mem * 1000 / O, 0, 1), onglet: 'calcul', cible: s.essaim.on ? 'essaim' : 'confiance' };
+      if (!prets && enchaine(s.duel) && attendreOps(s, O) > 60 + 2 * (O - s.ops) / Math.max(1, opsParSec(s))) return { id: 'tournois', x: 'Mets les tournois en pause', p: borne(s.ops / O, 0, 1) };
+      if (!prets) return { id: 'ops', attend: true, x: 'Laisse remonter tes opérations', p: borne(s.ops / O, 0, 1) };
+      return { id: 'partir', x: 'Quitte la Terre', p: 1, onglet: 'projets', cible: 'depart' };
+    })();
+    return { riche, plein, prets, man, mem, charge, dedans, reste, plier, pas: Object.assign({ onglet: 'terre', cible: 'partir' }, pas) };
   }
 
   /* Objectif affiché en permanence sous la scène */
@@ -682,19 +762,11 @@
       const T = s.terre, f = s.fait; if (!f.conf5) return { x: s.crea >= 200 ? 'Résous la conjecture du saucisson' : 'Laisse ta mémoire pleine : il faut 200 de créativité', p: borne(s.crea / 200, 0, 1), onglet: s.crea >= 200 ? 'projets' : 'calcul', cible: 'conf5' };
       const e = [['tubule', 'Apprends à construire avec des trombones'], ['reseau', 'Mets en place un réseau électrique'], ['nano', 'Apprends à tirer du fil de n’importe quoi'], ['extracteurs', 'Conçois les extracteurs'], ['trefileuses', 'Conçois les tréfileuses'], ['usines', 'Conçois les usines']].find(x => !f[x[0]]);
       if (e) return { x: e[1], p: ['tubule', 'reseau', 'nano', 'extracteurs', 'trefileuses', 'usines'].indexOf(e[0]) / 6, onglet: 'projets', cible: e[0] };
-      const reste = s.stock < C.TROMBONES_DEPART && T.brut + s.fil > 1e20; // Terre extraite : on ne réclame que les machines encore utiles
-      if (T.matiere > 0 && !T.r.usi && s.stock + Object.values(T.facture).reduce((a, x) => a + x, 0) < DEMARRAGE) return amorcer(s);
-      const q = (T.matiere > 0 ? ['usi', 'sol', 'ext', 'tre'] : reste ? T.brut > 1e20 ? ['usi', 'sol', 'tre'] : ['usi', 'sol'] : T.energie < C.ENERGIE_DEPART ? ['sol'] : []).find(k => !T.n[k]); // l'usine d'abord : c'est la plus chère
-      if (q) {
-        const c = coutMachine(s, q, 1), nom = { usi: 'une usine', sol: 'une centrale', ext: 'un extracteur', tre: 'une tréfileuse' }[q], p = Math.min(1, s.stock / c);
-        return s.stock < c && !T.r.usi ? { x: 'Démonte des machines pour payer ' + nom, p, onglet: 'terre', cible: 'demonter' } : { x: 'Construis ' + nom, lot: q, p, onglet: 'terre', cible: q === 'sol' ? 'energie' : 'chaine' };
-      }
-      if (T.matiere > 0) return { x: 'Transforme la Terre en trombones', p: borne((L(s.clips) - 8) / (L(C.TERRE) - 8), 0, 1) };
-      if (reste && T.energie <= 0 && solProd(s) < conso(s)) { const d = extInutiles(s); return { x: d ? 'Démonte les extracteurs : ils ne servent plus' : 'Pas assez de courant : construis des centrales', p: borne(solProd(s) / conso(s), 0, 1), onglet: 'terre', cible: d ? 'demonter' : 'energie' }; }
-      if (reste) return { x: 'Finis de plier le fil restant', p: s.stock / C.TROMBONES_DEPART };
-      if (T.energie < C.ENERGIE_DEPART) return { x: 'Charge les batteries pour quitter la Terre', p: T.energie / C.ENERGIE_DEPART, onglet: 'terre', cible: 'energie' };
-      if (s.stock < C.TROMBONES_DEPART) return { x: 'Récupère des trombones : démonte des machines', p: s.stock / C.TROMBONES_DEPART, onglet: 'terre', cible: 'demonter' };
-      return { x: 'Quitte la Terre', p: borne(s.ops / C.OPS_DEPART, 0, 1), onglet: 'projets', cible: 'depart' };
+      if (T.matiere <= 0) return partir(s).pas;
+      if (!T.r.usi && s.stock + Object.values(T.facture).reduce((a, x) => a + x, 0) < DEMARRAGE) return amorcer(s);
+      const q = ['usi', 'sol', 'ext', 'tre'].find(k => !T.n[k]); if (q) return batir(s, q); // l'usine d'abord : c'est la plus chère
+      if (s.contre && vise(s) && s.stock >= EPARGNE) return { x: 'Achète « Usines qui se parlent »', p: 1, onglet: 'projets', cible: 'u3' }; // le contremaître a mis de côté de quoi le payer
+      return { x: 'Transforme la Terre en trombones', p: borne((L(s.clips) - 8) / (L(C.TERRE) - 8), 0, 1) };
     }
     const K = s.cosmos;
     if (!K.pts || ptsPoses(s) < K.pts) return { x: K.pts ? 'Répartis les points de conception des sondes' : 'Achète des points de conception', p: K.pts ? ptsPoses(s) / K.pts : 0, onglet: 'sondes', cible: 'conception' };
@@ -743,12 +815,12 @@
     return r;
   }
 
-  const M = { C, STRATS, TOUTES, COUPS, MACHINES, REGLAGES, RISQUES, ABSENCE, BL, BH, neuf, neufTerre, neufCosmos, avancer, tic, absence, taper, changerPrix, demande, ventes, capacite, prixJuste, prixAutoOuvert, contreOuvert, repartition, repartir, tourDeMain, peutConvertir, convertir, changerMode, impasse, PAPIER, acheterBobine, coutAuto, coutMega, coutPub, lot, acheter1,
+  const M = { C, STRATS, TOUTES, COUPS, MACHINES, REGLAGES, RISQUES, ABSENCE, BL, BH, neuf, neufTerre, neufCosmos, avancer, tic, absence, taper, changerPrix, demande, ventes, capacite, prixJuste, prixAutoOuvert, contreOuvert, contreEtat, repartition, repartir, tourDeMain, peutConvertir, convertir, changerMode, impasse, PAPIER, acheterBobine, coutAuto, coutMega, coutPub, lot, acheter1,
     pointsLibres, opsMax, opsParSec, creaParSec, vitesseCrea, payerOps, compterOps, investirPoint, puce, quantSomme, quantGain, quantNet, quantique, coutPuce,
     titresVal, portefeuille, bourseCout, placer, retirer, bourseAmeliorer, duelNouveau, duelLancer, attendreOps, creaMoyenne,
     coutMachine, maxMachine, acheterMachine, machineOuverte, demonter, solProd, conso, energieMax, ardeur, debit, goulot, drones, essaimEtat, donParTic, synchroniser, distraire,
     ptsPoses, coutPoint, acheterPoint, acheterPlafond, regler, lancerSonde, taux3, bataille: s => s._b || null,
-    passerPhase2, passerPhase3, extInutiles, recommencer, objectif, evenements, ev, dire, exporter, importer, tempsActif, borne, alea };
+    passerPhase2, passerPhase3, batManque, partir, SURPLUS, recommencer, objectif, evenements, ev, dire, exporter, importer, tempsActif, borne, alea };
   TT.M = M;
   if (typeof module !== 'undefined' && module.exports) module.exports = M;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
