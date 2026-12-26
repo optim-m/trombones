@@ -2,7 +2,7 @@
 (function (racine) {
   'use strict';
   const TT = racine.TT || {}, M = TT.M, J = TT.J, F = TT.F, Scene = TT.Scene, Son = TT.Son, S = TT.S, Toucher = TT.Toucher;
-  const VERSION = '2.9';
+  const VERSION = '2.10';
   const $ = id => document.getElementById(id);
   if (!M || !J || !F || !Scene || !Son || !Toucher || !S || !TT.migrer || !TT.original || !TT.JALONS || !TT.JALONS.length) { // un fichier manque (réseau) : ne rien lancer, donc ne rien écrire
     const p = document.createElement('p'), b = document.createElement('button'); p.textContent = 'Le jeu ne s’est pas chargé en entier. Ta partie est intacte.'; b.textContent = 'Recharger'; b.className = 'btn plein'; b.type = 'button'; b.addEventListener('click', () => location.reload());
@@ -29,42 +29,29 @@
   function montrer(n, b) { if (n.hidden === !!b) n.hidden = !b; }
   function jauge(b, x) { const v = 'scaleX(' + M.borne(isFinite(x) ? x : 0, 0, 1).toFixed(4) + ')'; if (b._v !== v) { b._v = v; b.style.transform = v; } }
 
-  /* Bouton d'action. Un appui agit une fois ; un appui long répète si « repete », seulement avec les aides. Reste touchable quand il est indisponible. */
+  /* Bouton d'action. Chaque appui agit une fois, doigt par doigt (voir marteler dans toucher.js) ; un appui long répète si « repete », seulement avec les aides. Reste touchable quand il est indisponible.
+     o.clic : bouton qui ouvre une question ou un autre onglet, il attend le clic du navigateur · o.envol(r) : ce qui s'envole du bouton à chaque appui réussi, r étant ce que l'action a répondu */
   function bouton(classe, action, o) {
     o = o || {}; const a = el('span'), b = el('small'), n = el('button', { type: 'button', class: 'btn ' + classe, 'aria-label': o.label }, a, o.deux ? b : null);
-    let att1 = 0, rep = 0, repete = false;
-    const stop = () => { clearTimeout(att1); clearInterval(rep); att1 = rep = 0; };
-    const agir = premier => { const ok = action(); if (ok === false || ok === 0) { stop(); if (premier) { n.classList.remove('refus'); void n.offsetWidth; n.classList.add('refus'); Son.vide(); } } else { if (premier) Toucher.coup(); maj(true); } return ok; };
-    n.addEventListener('click', () => { if (repete) { repete = false; return; } agir(true); });
-    if (o.repete) {
-      n.addEventListener('pointerdown', e => { repete = false; stop(); if (e.button || !s.aides) return; att1 = setTimeout(() => { repete = true; const ok = agir(true); if (ok !== false && ok !== 0) rep = setInterval(() => { if (!n.isConnected) return stop(); agir(false); }, o.repete === true ? 90 : o.repete); }, 380); }); // le premier achat part tout de suite : un appui n'est jamais perdu
-      ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => n.addEventListener(t, () => { stop(); if (repete) setTimeout(() => { repete = false; }, 350); })); // au doigt, pointerleave arrive avant le clic : il ne doit pas l'autoriser
-      n.addEventListener('contextmenu', e => e.preventDefault());
-    }
+    const agir = (x, premier, r) => {
+      const ok = action(); if (ok === false || ok === 0) { if (premier) { n.classList.remove('refus'); void n.offsetWidth; n.classList.add('refus'); Son.vide(); } return false; }
+      if (premier) Toucher.coup(); const t = o.envol && o.envol(ok); if (t) envoler(n, x, t, r); maj(true); return true;
+    };
+    if (o.clic) n.addEventListener('click', () => agir(0, true)); else Toucher.marteler(n, { agir: (x, r) => agir(x, true, r), tenir: o.repete ? { permis: () => s.aides, pas: agir, cadence: o.repete === true ? 90 : o.repete } : null });
     n.dire = (x, y) => { txt(a, x); if (o.deux) txt(b, y || ''); };
     n.possible = p => att(n, 'aria-disabled', !p);
     return Toucher.poser(n);
   }
-  /* Bouton que l'on martèle. Chaque doigt compte quand il se relève, même à deux pouces qui se chevauchent, même s'il a un peu glissé : dans ces deux cas, le navigateur n'envoie pas de clic et l'appui se perdait.
-     action(x) : un appui, x étant l'endroit touché · tenir(x) : répété dix fois par seconde tant qu'un doigt reste posé, seulement avec les aides. */
-  function rafale(classe, action, tenir) {
-    const a = el('span'), b = el('small'), n = el('button', { type: 'button', class: 'btn rafale ' + classe }, a, b), doigts = new Map(), FINS = ['pointerup', 'pointercancel']; let vu = 0, tenu = null, rep = 0;
-    const lacher = () => { clearInterval(rep); rep = 0; tenu = null; n.tenu = false; };
-    const agir = x => { if (action(x) === false) { n.classList.remove('refus'); void n.offsetWidth; n.classList.add('refus'); Son.vide(); } maj(true); };
-    const lever = e => { const d = doigts.get(e.pointerId); if (!d) return null; vu = Date.now(); clearTimeout(d.att); doigts.delete(e.pointerId); cl(n, 'enfonce', doigts.size > 0); if (!doigts.size) FINS.forEach(k => document.removeEventListener(k, fin)); return d; };
-    const pas = () => { const d = doigts.get(tenu); if (!d || !n.offsetParent || !s.aides || document.hidden) return lacher(); tenir(d.x); maj(true); };
-    const finir = (e, compte) => { // un doigt s'en va ; s'il tenait la récolte, un autre doigt resté posé la continue
-      const d = lever(e); if (!d) return; if (tenu === e.pointerId) { const autre = [...doigts].find(x => x[1].long); if (autre) tenu = autre[0]; else lacher(); maj(true); return; }
-      if (!compte || d.long || Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 60) return; if (tenu !== null) { tenir(e.clientX); maj(true); } else agir(e.clientX);
-    };
-    const fin = e => finir(e, e.type === 'pointerup');
-    n.addEventListener('pointerdown', e => {
-      if (e.button) return; const id = e.pointerId, d = { x: e.clientX, y: e.clientY, att: 0, long: false }; lever(e); vu = Date.now(); doigts.set(id, d); cl(n, 'enfonce', true); FINS.forEach(k => document.addEventListener(k, fin)); // sur la page entière : une souris relâchée hors du bouton ne le préviendrait pas
-      if (tenir && s.aides) d.att = setTimeout(() => { if (!doigts.has(id)) return; d.long = true; if (tenu !== null) return; tenu = id; n.tenu = true; rep = setInterval(pas, 100); pas(); }, 380);
-    });
-    n.addEventListener('pointermove', e => { const d = doigts.get(e.pointerId); if (d && !d.long && Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 60) clearTimeout(d.att); });
-    n.addEventListener('click', () => { if (Date.now() - vu < 700) return; const r = n.getBoundingClientRect(); agir(r.left + r.width / 2); }); // clavier et lecteur d'écran : aucun doigt juste avant
-    n.addEventListener('contextmenu', e => e.preventDefault());
+  function envoler(n, x, t, r) { // « +1 » qui monte de l'endroit touché : on voit que l'appui est pris, même à plusieurs doigts
+    let z = n.querySelector('.gains'); if (!z) n.append(z = el('i', { class: 'gains', 'aria-hidden': 'true' })); if (z.childElementCount > 7) z.firstChild.remove();
+    r = r || n.getBoundingClientRect(); const b = el('b', { style: 'left:' + Math.round(M.borne(x - r.left, 14, Math.max(14, r.width - 14))) + 'px' }, t); z.append(b); setTimeout(() => b.remove(), 520);
+  }
+  /* Récolte : le bouton que l'on martèle le plus. On ne fait jamais défiler depuis lui, et un doigt gardé posé récolte dix fois par seconde, seulement avec les aides.
+     action(x) : un appui, x étant l'endroit touché · tenir(x) : une récolte d'un appui long · vite() : faux quand elle coûterait, pour laisser à un doigt qui se pose le temps d'attendre */
+  function rafale(classe, action, tenir, vite) {
+    const a = el('span'), b = el('small'), n = el('button', { type: 'button', class: 'btn rafale ' + classe }, a, b);
+    const agir = x => { if (n.tenu) tenir(x); else if (action(x) === false) { n.classList.remove('refus'); void n.offsetWidth; n.classList.add('refus'); Son.vide(); } maj(true); };
+    Toucher.marteler(n, { agir, fixe: true, vite, tenir: { permis: () => s.aides, pas: x => { tenir(x); maj(true); }, cadence: 100, fini: () => maj(true) } });
     n.dire = (x, y) => { txt(a, x); txt(b, y || ''); };
     return Toucher.poser(n, true);
   }
@@ -123,7 +110,7 @@
     const lo = Math.min(...h), hi = Math.max(...h), e = hi - lo || 1; p.setAttribute('d', h.map((v, i) => (i ? 'L' : 'M') + (i / (Math.max(max, h.length) - 1) * 100).toFixed(1) + ' ' + (37 - (v - lo) / e * 34).toFixed(1)).join(''));
   }
   function ligneAchat(ico, nom, action) {
-    const em = el('em'), d = el('p'), b = bouton('', action, { deux: true, repete: true }), mk = el('span', { class: 'marque', hidden: true }, 'Bloque la chaîne');
+    const em = el('em'), d = el('p'), b = bouton('', action, { deux: true, repete: true, envol: r => r === true ? '' : '+' + F.court(r) }), mk = el('span', { class: 'marque', hidden: true }, 'Bloque la chaîne');
     const n = el('div', { class: 'ligne', id: 'ligne-' + ico }, icone(ico), el('div', null, el('h3', null, nom + ' ', em), d, mk), b);
     return { n, b, mk, maj(q, detail, t1, t2, ok) { txt(em, q ? '×' + F.court(q) : ''); txt(d, detail); b.dire(t1, t2); b.possible(ok); att(b, 'aria-label', nom + ' : ' + t1 + ', ' + t2); } };
   }
@@ -157,7 +144,7 @@
     }]);
     // Fil
     const f = carte('Fil', 'Un trombone consomme une longueur de fil. Le cours de la bobine monte et descend, et grimpe un peu à chaque achat : achète dans les creux.', 'fil');
-    const fB = barre(), fT = el('p', { class: 'note' }), ach = bouton('plein', () => M.acheterBobine(s) && (Son.achat(), true), { deux: true, repete: 160 }), fA = inter('Commande permanente', () => s.bobineAuto, b => { s.bobineAuto = b; });
+    const fB = barre(), fT = el('p', { class: 'note' }), ach = bouton('plein', () => M.acheterBobine(s) && (Son.achat(), true), { deux: true, repete: 160, envol: () => '+' + F.court(s.bobineTaille) }), fA = inter('Commande permanente', () => s.bobineAuto, b => { s.bobineAuto = b; });
     const courbe = el('div', { svg: COURBE }), chemin = courbe.querySelector('path'); tracerCourbe(chemin, coursBobine, 60);
     f.corps.append(fB, el('div', { class: 'rang entre', style: 'margin:7px 0 10px' }, fT), fA, courbe, ach); // l'interrupteur au-dessus de la courbe : il ne bouge pas quand elle apparaît
     v.push([f.n, () => {
@@ -190,7 +177,7 @@
     o.corps.append(b, t, c);
     v.push([o.n, () => { const m = M.opsMax(s); txt(o.val, F.court(s.ops)); b.maj(s.ops / Math.max(1, m), s.ops > m ? 'bon' : ''); txt(t, 'sur ' + F.net(m) + ', +' + F.court(M.opsParSec(s)) + '/s' + (s.ops > m ? '. Le surplus s’évapore.' : '')); c.maj(); }]);
     const k = carte('Confiance', (s.phase === 1 ? 'Chaque palier de production te vaut un point.' : 'Les points viennent des cadeaux de l’essaim.') + ' Un processeur accélère le calcul et la créativité, une barrette de mémoire permet des projets plus chers.', 'confiance');
-    const tu = (id, nom, d) => { const n = el('strong'), x = el('p', { class: 'note' }, d), bt = bouton('plein', () => M.investirPoint(s, id) && (Son.achat(), true), { repete: 140, label: 'Ajouter : ' + nom }); bt.dire('+1'); return { r: el('div', { class: 'tuile' }, el('h3', null, nom), n, x, bt), n, bt }; };
+    const tu = (id, nom, d) => { const n = el('strong'), x = el('p', { class: 'note' }, d), bt = bouton('plein', () => M.investirPoint(s, id) && (Son.achat(), true), { repete: 140, label: 'Ajouter : ' + nom, envol: () => '+1' }); bt.dire('+1'); return { r: el('div', { class: 'tuile' }, el('h3', null, nom), n, x, bt), n, bt }; };
     const p1 = tu('proc', 'Processeurs', 'Vitesse et créativité'), p2 = tu('mem', 'Mémoire', '1 000 opérations'), q = el('p', { class: 'note haut' }), qb = barre('fine'), cv = bouton('plein haut', () => M.convertir(s) && (Son.achat(), true), { deux: true }); cv.dire('Changer un processeur en mémoire', 'quand les points ont été mal placés');
     k.corps.append(el('div', { class: 'duo' }, p1.r, p2.r), cv, q, qb); qb.style.marginTop = '6px';
     v.push([k.n, () => {
@@ -219,7 +206,7 @@
       cel.classList.remove('pris'); void cel.offsetWidth; cel.classList.add('pris'); if (envols.childElementCount > 7) envols.firstChild.remove();
       const z = envols.getBoundingClientRect(), n = el('b', { class: net > 0 ? null : 'mal', style: 'left:' + Math.round(M.borne(x - z.left, 34, Math.max(34, z.width - 34))) + 'px' }, signe(net)); envols.append(n); setTimeout(() => n.remove(), 700); return true;
     };
-    const rec = rafale('plein haut', recolter, x => { if (M.quantGain(s) > 0) recolter(x); else if (serie.n && Date.now() - serie.t < 3000) serie.t = Date.now(); }); // doigt gardé posé : jamais de récolte à perte, on attend que les barres remontent
+    const rec = rafale('plein haut', recolter, x => { if (M.quantGain(s) > 0) recolter(x); else if (serie.n && Date.now() - serie.t < 3000) serie.t = Date.now(); }, () => M.quantGain(s) > 0); // doigt gardé posé : jamais de récolte à perte, on attend que les barres remontent
     u.corps.append(el('div', { class: 'jauge ops' }, el('span', null, 'Opérations'), oB, oT), ou, el('div', { class: 'zone' }, cel, envols), se, rec);
     v.push([u.n, () => {
       const la = s.quantOn && s.quant > 0; montrer(u.n, la); if (!la) return;
@@ -297,7 +284,7 @@
     }]);
     const d = carte('Tournois', 'Deux joueurs choisissent A ou B en même temps, et les cases donnent les points de chacun. Toutes les stratégies se rencontrent. Mise sur celle qui marquera le plus : ses points, multipliés par le nombre de stratégies qu’elle bat, deviennent de l’intuition.', 'duels');
     const c4 = [0, 1, 2, 3].map(() => el('b')), t4 = [0, 1, 2, 3].map(() => el('span')), mat = el('div', { class: 'matrice' }, el('span'), t4[0], t4[1], t4[2], c4[0], c4[1], t4[3], c4[2], c4[3]);
-    const la = bouton('plein', () => (s.duel.etat ? M.duelLancer(s) : M.duelNouveau(s)) && (Son.achat(), true), { deux: true }), ch1 = el('p', { class: 'note', style: 'margin:12px 0 6px' }), ch2 = el('div', { class: 'choix' }), bc = {}, de = el('p', { class: 'note', style: 'margin:8px 0 12px' }), pr = barre('fine'), au = inter('Enchaîner les tournois', () => s.duel.autoOn, x => { s.duel.autoOn = x; }), at = inter('Attendre que la mémoire soit pleine', () => s.duel.plein, x => { s.duel.plein = x; }), rt = el('p', { class: 'note haut' }), sc = el('div', { class: 'scores', style: 'margin-top:8px' }); let cle = ''; const vieux = new Map();
+    const la = bouton('plein', () => (s.duel.etat ? M.duelLancer(s) : M.duelNouveau(s)) && (Son.achat(), true), { deux: true, clic: true }), ch1 = el('p', { class: 'note', style: 'margin:12px 0 6px' }), ch2 = el('div', { class: 'choix' }), bc = {}, de = el('p', { class: 'note', style: 'margin:8px 0 12px' }), pr = barre('fine'), au = inter('Enchaîner les tournois', () => s.duel.autoOn, x => { s.duel.autoOn = x; }), at = inter('Attendre que la mémoire soit pleine', () => s.duel.plein, x => { s.duel.plein = x; }), rt = el('p', { class: 'note haut' }), sc = el('div', { class: 'scores', style: 'margin-top:8px' }); let cle = ''; const vieux = new Map();
     d.corps.append(mat, ch1, ch2, de, la, pr, au, at, rt, sc); pr.style.marginTop = '10px';
     v.push([d.n, () => {
       const D = s.duel; montrer(d.n, D.on); if (!D.on) return; txt(d.val, F.court(s.intu) + ' d’intuition');
@@ -333,7 +320,7 @@
     const v = [], h = el('section', { class: 'carte', id: 'carte-achats' }), a = carte('Chaîne de production', 'La matière extraite devient du fil, puis des trombones. L’étape la plus lente bride les deux autres : renforce celle qui bloque. Garde à peu près autant d’extracteurs que de tréfileuses. Chaque palier atteint fait apparaître un projet d’amélioration.', 'chaine'), seg = lotSeg();
     const di = el('p', { class: 'caisse' }), dn = el('h2', { class: 'note' }, 'trombones à dépenser'), re = barre(), rt = el('p', { class: 'note', style: 'margin:6px 0 4px' }), st = lignes([['Matière prête', () => F.court(s.terre.brut) + ' g'], ['Fil', () => F.court(s.fil)], ['Paliers', paliers], ['Essaim', auTravail]]);
     const L = TERRE.slice(0, 3).map(([id, nom, u]) => ({ id, u, l: ligneAchat(id, nom, () => acheter2(id)) })), att0 = el('p', { class: 'note haut' }, 'Les machines s’inventent dans les projets.');
-    let bouge = 0, neuve = true; const ct = inter('Contremaître', () => s.contre, b => { s.contre = b; bouge = Date.now(); }), cn = el('p', { class: 'note une chef' }), cv = bouton('plein', () => { saut = Date.now(); viser('projets', 'u3'); }, { deux: true }), kB = barre(), kT = el('span'), cc = el('div', { class: 'jauge haut' }, el('span', null, 'Coup de collier'), kB, kT);
+    let bouge = 0, neuve = true; const ct = inter('Contremaître', () => s.contre, b => { s.contre = b; bouge = Date.now(); }), cn = el('p', { class: 'note une chef' }), cv = bouton('plein', () => { saut = Date.now(); viser('projets', 'u3'); }, { deux: true, clic: true }), kB = barre(), kT = el('span'), cc = el('div', { class: 'jauge haut' }, el('span', null, 'Coup de collier'), kB, kT);
     seg.style.marginLeft = 'auto'; const rang = el('div', { class: 'rang entre', style: 'flex-wrap:wrap;gap:8px 4px' }, el('div', { style: 'flex:0 0 auto' }, di, dn), seg), sol = el('div', null, re, rt); h.append(rang, ct, cn, cv); st.classList.add('serre'); a.corps.append(sol, st, ...L.map(x => x.l.n), cc, att0);
     const placer = voir => { // « Voir le projet » apparaît au-dessus des achats : on défile d'autant, pour que rien ne bouge sous un doigt qui joue. Pas quand c'est l'interrupteur, juste au-dessus, qui le fait apparaître
       if (cv.hidden !== voir) return; const y = a.n.getBoundingClientRect().top; montrer(cv, voir); const t = Date.now(); if (t - bouge > 400 && (contenu.scrollTop > 0 || t - (s.geste || 0) < 3000)) contenu.scrollTop += Math.round(a.n.getBoundingClientRect().top - y);
@@ -371,7 +358,7 @@
       sE.maj(); maj2(lS, 'sol', '50 MW chacune'); maj2(lB, 'bat', '10 000 MJ chacune');
       const bon = man > 0; montrer(bM, bon); if (bon) { const q = M.coutMachine(s, 'bat', man); bM.dire(man > 1 ? 'Acheter les ' + ent(man) + ' batteries manquantes' : 'Acheter la batterie manquante', F.court(q, 0, true) + ' trombones'); bM.possible(s.stock >= q); }
     }]);
-    const dm = el('details', { class: 'faits', id: 'carte-demonter' }, el('summary', null, 'Démonter des machines'), el('p', { class: 'note', style: 'margin-bottom:10px' }, 'Toutes les machines du type choisi disparaissent, et leurs trombones te sont rendus en entier.')), bd = TERRE.map(([id, , , noms]) => { const b = bouton('plein', () => { if (!s.terre.n[id]) return false; const f = s.terre.facture[id]; confirmer('Démonter ' + noms + ' ?', (s.terre.n[id] < 2 ? 'La seule machine de ce type disparaît et te rend ' : 'Les ' + F.court(s.terre.n[id]) + ' ' + noms + ' disparaissent et te rendent ') + F.court(f) + ' trombones.' + gache(id), 'Démonter', () => { M.demonter(s, id); maj(true); }); return true; }, { deux: true }); b.style.marginBottom = '10px'; dm.append(b); return [b, id, noms]; });
+    const dm = el('details', { class: 'faits', id: 'carte-demonter' }, el('summary', null, 'Démonter des machines'), el('p', { class: 'note', style: 'margin-bottom:10px' }, 'Toutes les machines du type choisi disparaissent, et leurs trombones te sont rendus en entier.')), bd = TERRE.map(([id, , , noms]) => { const b = bouton('plein', () => { if (!s.terre.n[id]) return false; const f = s.terre.facture[id]; confirmer('Démonter ' + noms + ' ?', (s.terre.n[id] < 2 ? 'La seule machine de ce type disparaît et te rend ' : 'Les ' + F.court(s.terre.n[id]) + ' ' + noms + ' disparaissent et te rendent ') + F.court(f) + ' trombones.' + gache(id), 'Démonter', () => { M.demonter(s, id); maj(true); }); return true; }, { deux: true, clic: true }); b.style.marginBottom = '10px'; dm.append(b); return [b, id, noms]; });
     v.push([dm, () => { const T = s.terre; montrer(dm, TERRE.some(([id]) => T.n[id])); bd.forEach(([b, id, noms]) => { montrer(b, T.n[id]); b.dire('Démonter ' + noms, 'rend ' + F.court(T.facture[id]) + ' trombones'); }); }]);
     return v;
   }
@@ -402,7 +389,7 @@
       if (p.id === 'essaim' || p.id === 'travail') { s.essaim.pos = p.id === 'essaim' ? 200 : 0; return true; }
       if (p.id === 'synchro') return M.synchroniser(s) && (Son.confiance(), true); if (p.id === 'distrait') return M.distraire(s) && (Son.confiance(), true); if (p.id === 'tournois') { s.duel.autoOn = false; return true; }
       if (p.id === 'voler') return M.acheterMachine(s, 'ext', p.n) > 0 && M.acheterMachine(s, 'tre', p.n) > 0 && (Son.achat(), true); if (p.onglet !== 'terre') { saut = Date.now(); viser(p.onglet, p.cible); } return true;
-    }, { deux: true });
+    }, { deux: true, clic: true });
     const rendu = l => l.reduce((x, k) => x + s.terre.facture[k], 0), titre = p => 'Démonter' + p.x.replace(/^(Démonte|Trop de batteries.*)/, (m, x) => m === 'Démonte' ? '' : ' les batteries');
     const dire = p => { // les deux lignes du bouton ; null : rien à toucher, le texte dit ce que l'on attend
       if (p.id === 'demonte') return [titre(p), 'rend ' + qd(rendu(p.l)) + ' de trombones'];
@@ -443,7 +430,7 @@
   }
   function vueSondes() {
     const v = [], a = carte('Flotte', 'Chaque sonde explore, bâtit des machines et se réplique. Une sonde coûte 100 billiards de trombones, qu’elle soit lancée par toi ou construite par une autre. La flotte grandit si les naissances dépassent les accidents et la dérive.', 'flotte');
-    const lan = bouton('plein haut', () => { if (!M.lancerSonde(s)) return false; Son.tap(); return true; }, { deux: true, repete: 90 }), av = el('p', { class: 'note avis-flotte' });
+    const lan = bouton('plein haut', () => { if (!M.lancerSonde(s)) return false; Son.tap(); return true; }, { deux: true, repete: 90, envol: () => '+1' }), av = el('p', { class: 'note avis-flotte' });
     const st = lignes([['Naissances', () => '+' + F.court(K().r.nais, 1) + '/s'], ['Accidents', () => '−' + F.court(K().r.haz, 1) + '/s'], ['Dérive', () => '−' + F.court(K().r.der, 1) + '/s'], ['Combat', () => s.vus.agrafeurs || K().A >= 1000 ? '−' + F.court(perte, 1) + '/s' : null], ['Trombones disponibles', () => F.court(s.stock)]]);
     a.corps.append(av, st, lan);
     v.push([a.n, () => {
@@ -464,8 +451,8 @@
       else if (x.nais > x.haz + x.der) { t = 'La flotte grandit doucement.'; c = 'bon'; } else { t = x.nais ? 'La flotte diminue : renforce Réplication ou Blindage.' : 'Sans réplication, la flotte ne peut que diminuer.'; c = 'mal'; } txt(av, t); av.className = 'note avis-flotte ' + c;
     }]);
     const c = carte('Conception', 'Les points se déplacent librement, à tout moment. Il faut un peu de tout : une sonde sans blindage meurt vite, et sans machines il n’y a pas de quoi payer les copies. Plus il y a de points, plus les sondes ont d’idées à elles, et plus elles dérivent.', 'conception');
-    const R = M.REGLAGES.map(id => { const n = el('strong'), m = bouton('carre', () => M.regler(s, id, -1), { repete: 120, label: 'Moins de ' + REGL[id][0] }), p = bouton('carre', () => M.regler(s, id, 1), { repete: 120, label: 'Plus de ' + REGL[id][0] }); m.dire('−'); p.dire('+'); return { id, n, m, p, r: el('div', { class: 'regl' }, el('div', null, el('h3', null, REGL[id][0]), el('p', null, REGL[id][1])), m, n, p) }; });
-    const po = bouton('plein', () => M.acheterPoint(s) && (Son.confiance(), true), { deux: true, repete: 160 }), pf = bouton('plein', () => M.acheterPlafond(s) && (Son.confiance(), true), { deux: true, repete: 300 });
+    const R = M.REGLAGES.map(id => { const n = el('strong'), m = bouton('carre', () => M.regler(s, id, -1), { repete: 120, label: 'Moins de ' + REGL[id][0], envol: () => '−1' }), p = bouton('carre', () => M.regler(s, id, 1), { repete: 120, label: 'Plus de ' + REGL[id][0], envol: () => '+1' }); m.dire('−'); p.dire('+'); return { id, n, m, p, r: el('div', { class: 'regl' }, el('div', null, el('h3', null, REGL[id][0]), el('p', null, REGL[id][1])), m, n, p) }; });
+    const po = bouton('plein', () => M.acheterPoint(s) && (Son.confiance(), true), { deux: true, repete: 160, envol: () => '+1' }), pf = bouton('plein', () => M.acheterPlafond(s) && (Son.confiance(), true), { deux: true, repete: 300, envol: () => '+10' });
     const auto = bouton('plein haut', () => M.repartir(s) && (Son.achat(), true), { deux: true }); auto.dire('Répartir pour moi', 'une bonne répartition pour tes points');
     c.corps.append(...R.map(x => x.r), auto, po, pf); po.style.marginTop = pf.style.marginTop = '10px';
     v.push([c.n, () => {
@@ -527,14 +514,23 @@
     txt($('obj-texte'), alerte || (un ? o.x + ' (en ×1)' : o.x)); jauge($('obj-barre').firstChild, coince ? 1 : o.p);
     b._o = o.onglet || ''; b._c = (un && o.onglet === 'terre' ? 'achats' : o.cible) || ''; b._f = agir; montrer(b, s.fin < 18);
   }
-  let phaseVue = 0, fondVu = '';
+  let phaseVue = 0, fondVu = '', bordVu = '';
+  /* Sur l'écran d'accueil de l'iPhone, la page commence sous l'encoche, et le système peint lui-même la zone de l'heure et de la caméra. Il y met, selon sa version, la couleur de la barre fixe tout en haut (#haut),
+     le fond de la page ou « theme-color ». Les trois suivent donc la couleur du haut de l'écran : le jeu va d'un bord à l'autre, sans rien sous la caméra. */
+  const PLEIN = { p2: '#D93420', p3: '#1D1230', p10: '#FFFFFF' }; // fonds des écrans pleins, les mêmes que dans style.css
+  function bord() {
+    const b = $('bascule'), plein = !b.hidden && PLEIN[b.className] && b.getBoundingClientRect().top < 24; // l'écran plein arrive par le bas : le haut change quand il y parvient
+    let f = plein ? PLEIN[b.className] : s.aides ? Scene.bord() : '#000000'; if (s.aides && !$('voile').hidden) f = melange(f, '#140E08', 0.55); // même voile que le reste de l'écran sous une feuille ouverte
+    if (f === bordVu) return; bordVu = f; document.body.style.backgroundColor = f; const h = $('haut').cloneNode(); h.style.backgroundColor = f; $('haut').replaceWith(h); // barre neuve : certaines versions ne relisent la couleur qu'à l'arrivée d'un élément fixe
+    const t = document.querySelector('meta[name="theme-color"]'); if (t) t.content = f;
+  }
   function melange(a, b, t) { const h = x => [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16)); const p = h(a), q = h(b); return '#' + p.map((v, i) => Math.round(v + (q[i] - v) * M.borne(t, 0, 1)).toString(16).padStart(2, '0')).join(''); }
   function maj(vite) {
     if (!s) return; appareil();
     if (phaseVue !== s.phase) { phaseVue = s.phase; app.dataset.phase = s.phase; }
     cl(app, 'vide', s.fin >= 14);
     let f = !s.aides ? '#000000' : s.phase === 1 ? '#FFC83D' : '#1D1230'; if (s.aides && s.phase === 2) { const p = M.borne((Math.log10(Math.max(1, s.clips)) - 8.4) / 19.3, 0, 1); f = p < 0.55 ? melange('#4FB56C', '#C9913F', p / 0.55) : melange('#C9913F', '#98A2AD', (p - 0.55) / 0.45); } if (s.aides && s.fin >= 14) f = '#FFFFFF';
-    if (f !== fondVu) { fondVu = f; app.style.setProperty('--fond', f); const t = document.querySelector('meta[name="theme-color"]'); if (t) t.content = f; }
+    if (f !== fondVu) { fondVu = f; app.style.setProperty('--fond', f); }
     if (s.aides) { const l = F.long(s.clips), q = l.n.length; txt($('nb'), l.n); $('nb').className = q > 9 ? 'petit' : q > 7 ? 'moyen' : '';
     txt($('unite'), l.u ? l.u + ' de trombones' : pl(s.clips, 'trombone')); txt($('cadence'), s.fin ? '' : '+' + F.court(s.rProd, 1) + '/s'); }
     mesurerPertes(); majOnglets(); if (vue) vue.forEach(x => x[1]());
@@ -638,7 +634,7 @@
   /* L'original n'a ni sons, ni vibrations, ni scène : tout cela ne sert qu'avec les aides, et leurs réglages sont gardés pour y revenir. Le bouton du menu et celui qui plie changent de place avec le mode. */
   let reglePour = null; function appareil(geste) {
     if (reglePour === s.aides) return; reglePour = s.aides; Son.silencieux(s.aides && S.options.silencieux, geste); Son.regler(s.aides && S.options.son, geste); Toucher.regler(s.aides && S.options.vibre);
-    document.body.dataset.mode = s.aides ? 'aides' : 'original'; montrer($('brut'), !s.aides); if (s.aides) { $('bandeau').append($('menu')); $('scene').insertBefore(tap, $('compteur')); Scene.reinit(); } else { $('console').after($('menu')); $('o-plier').prepend(tap); }
+    document.body.dataset.mode = s.aides ? 'aides' : 'original'; montrer($('brut'), !s.aides); if (s.aides) { $('bandeau').append($('menu')); $('scene').insertBefore(tap, $('compteur')); Scene.reinit(); Scene.taille(); } else { $('console').after($('menu')); $('o-plier').prepend(tap); }
     if (onglet) ouvrir(onglet);
   }
   function changerMode(aides) {
@@ -681,7 +677,7 @@
     const br = el('button', { type: 'button', class: 'btn plein', onclick: () => { const p = S.decoder(entree.value); if (!p) { txt(m2, 'Ce code est incomplet ou abîmé. Rien n’a été changé.'); m2.className = 'note mal'; return; } confirmer('Restaurer cette partie ?', 'Partie du code : ' + resume(p.s) + '. Elle remplacera ta partie actuelle : ' + resume(s) + '.', 'Restaurer', () => nouvelle(p.s)); } }, 'Restaurer');
     feuille('Sauvegarde', [el('p', null, 'Ce code contient toute ta partie. Garde-le dans tes notes, ou colle-le sur un autre appareil.'), el('div', { class: 'haut' }, code), msg, bc, el('h3', null, 'Restaurer une partie'), entree, m2, br, res]);
     S.reserves(s).then(l => { if (!l.length || !res.isConnected) return; res.append(el('h3', null, 'Parties en réserve'), el('p', { class: 'note', style: 'margin-bottom:10px' }, 'Tes parties précédentes, gardées telles que tu les as laissées.'), ...l.map(p => {
-      const b = bouton('plein clair', () => { confirmer('Reprendre cette partie ?', resume(p.s) + '. Ta partie actuelle (' + resume(s) + ')' + devenir(), 'Reprendre', () => nouvelle(p.s)); return true; }, { deux: true });
+      const b = bouton('plein clair', () => { confirmer('Reprendre cette partie ?', resume(p.s) + '. Ta partie actuelle (' + resume(s) + ')' + devenir(), 'Reprendre', () => nouvelle(p.s)); return true; }, { deux: true, clic: true });
       b.dire('Reprendre ' + ['la papeterie', 'la Terre', 'l’espace'][p.s.phase - 1], resume(p.s)); b.possible(true); b.style.marginBottom = '10px'; return b; })); });
   }
   function devenir() { return S.place(s, avant) ? ' prend sa place en réserve.' : M.tempsActif(s) < 120 ? ', à peine commencée, n’est pas gardée.' : ' sera effacée : copie d’abord son code.'; }
@@ -720,8 +716,9 @@
   for (const g of ['pointerdown', 'click', 'input']) document.addEventListener(g, () => { if (s) s.geste = Date.now(); }, true);
   function appui(x, y) { if (!s || !$('bascule').hidden) return; const n = M.taper(s); if (s.aides) Scene.toucher(s, x, y, n); if (s.fin >= 14 || !s.aides) maj(true); if (s.fin < 18) if (n || s.collier > 0) { Son.tap(); Toucher.coup(8); } else Son.vide(); }
   Toucher.poser(tap, true); document.addEventListener('touchstart', () => {}, { passive: true }); // sans cet écouteur, Safari n'enfonce pas les boutons sous le doigt
-  tap.addEventListener('pointerdown', e => { if (e.button || e.isPrimary === false) return; // un seul doigt compte
+  tap.addEventListener('pointerdown', e => { if (e.button || Toucher.deja()) return; // chaque doigt compte, dès qu'il touche l'écran : on ne fait jamais défiler depuis la scène
     const r = tap.getBoundingClientRect(); appui(e.clientX - r.left, e.clientY - r.top); });
+  Toucher.rattraper(tap, (x, y) => { const r = tap.getBoundingClientRect(); appui(x - r.left, y - r.top); });
   tap.addEventListener('click', e => { if (e.detail === 0) { const r = tap.getBoundingClientRect(); appui(r.width / 2, r.height * 0.6); } }); // clavier et lecteur d'écran
   tap.addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('gesturestart', e => e.preventDefault());
@@ -742,7 +739,7 @@
       absent = true; const autre = S.autreFenetre(); if (autre) relayer(autre); else if (!suspendu) { const r = M.absence(s, dt); if ($('bascule').hidden) retourAbsence(r, dt); } if (dt > 10) S.revenir();
     }
     else if (!suspendu && !fige) { let r = dt; while (r > 1e-6) { const p = Math.min(0.1, r); M.avancer(s, p); r -= p; } }
-    gesteVu = s.geste || 0; traiter(absent); if (s.aides) Scene.dessiner(s, Math.min(dt, 0.1)); else Brut.image(s); if (vue) vue.forEach(x => { if (x[2]) x[2](); });
+    gesteVu = s.geste || 0; traiter(absent); if (s.aides) Scene.dessiner(s, Math.min(dt, 0.1)); else Brut.image(s); if (vue) vue.forEach(x => { if (x[2]) x[2](); }); bord();
     tMaj += dt; if (tMaj >= (s.aides ? 0.1 : 0)) { tMaj = 0; maj(); } tSauve += dt; if (tSauve >= 5) { tSauve = 0; if (!S.sauver(s, avant)) { const autre = S.autreFenetre(); if (autre) relayer(autre); } }
   }
   function quitter() { if (s) S.sauver(s, avant, { force: true }); }
@@ -757,7 +754,7 @@
     Scene.demarrer($('toile'), { surSombre: b => cl($('scene'), 'sombre', b) });
     const mesurer = () => Scene.marge(parseFloat(getComputedStyle($('compteur')).paddingTop) - 6 || 0, $('compteur').getBoundingClientRect().height); racine.addEventListener('resize', mesurer);
     if (p) { M.evenements(); const r = M.absence(s, (t0 - p.a) / 1000); traiter(true); retourAbsence(r, (t0 - p.a) / 1000); finale(); }
-    avant = Date.now(); maj(true); mesurer(); if (racine.ResizeObserver) new ResizeObserver(mesurer).observe($('compteur')); requestAnimationFrame(image); // le compteur peut passer d'une à deux lignes
+    avant = Date.now(); maj(true); mesurer(); if (s.aides) Scene.dessiner(s, 0); bord(); if (racine.ResizeObserver) new ResizeObserver(mesurer).observe($('compteur')); requestAnimationFrame(image); // le compteur peut passer d'une à deux lignes
     const brancher = () => S.brancher((q, calme) => new Promise(fini => { // une copie que cette page ne connaît pas existe sur le compte
       const la = M.tempsActif(q.s), ici = M.tempsActif(s), meme = q.s.debut === s.debut, gl = q.s.geste || 0, gi = calme ? arrivee : s.geste || 0;
       const avance = meme ? la > ici + 5 : la >= 30 || q.s.univers.n > s.univers.n;

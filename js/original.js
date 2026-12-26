@@ -8,7 +8,7 @@
     const M = TT.M, J = TT.J, F = TT.F, { el, txt, att, cl, montrer } = O, C = M.C, D = racine.document, $ = id => D.getElementById(id);
 
     /* ---------- Nombres ----------
-       Les quatre écritures de l'original : en entier, à deux décimales coupées, en toutes lettres dès le millier avec une seule décimale coupée, et en toutes lettres arrondies. */
+       Les quatre écritures de l'original : en entier, à deux décimales coupées, en toutes lettres dès le millier avec une seule décimale coupée (« 5,0 » en dessous), et en toutes lettres arrondies. */
     const ent = x => (x < 0 ? '−' : '') + F.groupe(brut(Math.abs(x)).split('.')[0]);
     function brut(x) { // tous les chiffres, même au-delà de ce que String() écrit sans exposant
       const [m, e] = String(x).split('e'); if (!e) return m; if (+e < 0) return '0'; const [a, b] = m.split('.'); return a + (b || '').padEnd(+e, '0');
@@ -16,8 +16,8 @@
     const chiffres = x => F.groupe(brut(x));
     const argent = x => { const [a, b] = brut(Math.abs(x)).split('.'); return (x < 0 ? '−' : '') + F.groupe(a) + ',' + ((b || '') + '00').slice(0, 2) + F.INSEC + '€'; }; // les décimales de trop sont coupées, jamais arrondies
     const unite = (r, m) => (r < 2 ? 'millier' : F.NOMS[Math.min(r - 2, F.NOMS.length - 1)]) + (m >= 2 ? 's' : ''); // r : combien de fois mille
-    function mots(x) { // « 74,6 milliers », « 5,9 quadrilliards »
-      const n = Math.floor(x); if (!(n >= 1000)) return ent(x); const b = brut(n), k = (b.length - 1) % 3 + 1, m = b.slice(0, k); return m + ',' + b[k] + F.INSEC + unite((b.length - k) / 3, +m);
+    function mots(x) { // « 74,6 milliers », « 5,9 quadrilliards », et « 5,0 » sous mille, zéro excepté
+      const n = Math.floor(x); if (!(n >= 1000)) return n >= 1 ? ent(n) + ',0' : ent(x); const b = brut(n), k = (b.length - 1) % 3 + 1, m = b.slice(0, k); return m + ',' + b[k] + F.INSEC + unite((b.length - k) / 3, +m);
     }
     function rond(x, d) { // sondes perdues au combat, agrafeurs éliminés, échelle : arrondis au plus proche
       let r = 0; while (r < 19 && x >= +('1e' + 3 * (r + 1))) r++; const m = x / +('1e' + 3 * r); return r ? F.fixe(m, d) + F.INSEC + unite(r, m) : F.fixe(m, 0);
@@ -34,14 +34,8 @@
     function ligne(nom, lire, suite) { // « Nom : valeur » ; null cache la ligne
       const v = el('span'), n = el('p', null, nom + ' : ', v, suite || null); n.maj = s => { const x = lire(s); montrer(n, x !== null); if (x !== null) txt(v, x); }; return n;
     }
-    function marteler(n, agir) { // chaque doigt compte quand il se relève : le navigateur n'envoie pas de clic si deux pouces se chevauchent, alors que chaque clic de souris compte dans l'original
-      const doigts = new Map(), FINS = ['pointerup', 'pointercancel']; let vu = 0;
-      const fin = e => { const d = doigts.get(e.pointerId); if (!d) return; doigts.delete(e.pointerId); vu = Date.now(); if (!doigts.size) FINS.forEach(k => document.removeEventListener(k, fin)); if (e.type === 'pointerup' && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 60) agir(); };
-      n.addEventListener('pointerdown', e => { if (e.button) return; vu = Date.now(); doigts.set(e.pointerId, { x: e.clientX, y: e.clientY }); FINS.forEach(k => document.addEventListener(k, fin)); });
-      n.addEventListener('click', () => { if (Date.now() - vu > 700) agir(); }); // clavier et lecteur d'écran
-    }
-    function bouton(nom, action, ok, label, rafale) { // indisponible, il reste touchable mais ne fait rien, comme dans l'original
-      const n = el('button', { type: 'button', class: 'o-b' + (rafale ? ' rafale' : ''), 'aria-label': label }, nom), agir = () => { const r = action(O.s()); if (r !== false && r !== 0) O.maj(); }; if (rafale) marteler(n, agir); else n.addEventListener('click', agir);
+    function bouton(nom, action, ok, label, rafale) { // indisponible, il reste touchable mais ne fait rien, comme dans l'original. Chaque doigt compte (voir marteler dans toucher.js), comme chaque clic de souris dans l'original
+      const n = el('button', { type: 'button', class: 'o-b' + (rafale ? ' rafale' : ''), 'aria-label': label }, nom); TT.Toucher.marteler(n, { agir: () => { const r = action(O.s()); if (r !== false && r !== 0) O.maj(); }, fixe: rafale });
       if (ok) n.maj = s => att(n, 'aria-disabled', !ok(s)); return n;
     }
     const valeur = f => { const n = el('span', { class: 'o-v' }); n.maj = s => txt(n, f(s)); return n; };
@@ -74,6 +68,7 @@
     const point = (nom, id) => bloc('o-l o-point', bouton(nom, s => M.investirPoint(s, id), s => M.pointsLibres(s) > 0), valeur(s => String(s[id])));
     function calcul() {
       const cur = el('input', { type: 'range', id: 'reflexion', min: 0, max: 200, step: 1, 'aria-label': 'Travail ou réflexion' }); cur.value = O.s().essaim.pos; cur.addEventListener('input', () => { O.s().essaim.pos = M.borne(+cur.value || 0, 0, 200); O.maj(); });
+      let part = -1; cur.maj = s => { if (s.essaim.pos !== part) { part = s.essaim.pos; cur.style.setProperty('--part', part / 200); } }; // la barre est bleue jusqu'au bouton, comme le curseur du navigateur dans l'original
       const essaim = si(s => s.essaim.on && avant(12, 100)(s), boite('Essaim', 'essaim', ligne('Machines volantes', s => mots(drones(s))),
         ligne('État', s => etat(s) === 'vide' ? null : etat(s) === 'eteint' && s.phase === 3 ? 'AUCUNE RÉPONSE' : ETATS[etat(s)]),
         si(s => etat(s) === 'actif', ligneNue('Prochain cadeau dans ', s => s.essaim.pos > 0 ? F.dureeExacte(Math.floor((C.CADEAU - s.essaim.bits) / M.donParTic(s)) / 100) : '∞')),

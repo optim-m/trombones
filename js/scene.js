@@ -7,7 +7,7 @@
   let cv, c, W = 0, H = 0, D = 1, haut = 0, T = 0, calme = false;
   let E = 1, WR = 0, HR = 0, hautR = 0, CP = 60; // échelle du dessin, puis mesures réelles en pixels CSS ; CP : hauteur du compteur ; W, H et haut sont les mesures à l'échelle
   let presse = 0, plie = 1, tour = 0, filX = 0, secousse = 0, planete = 0, issue = null, vueB = 0, voile = 0;
-  let filAffiche = 1, sombre = null, surSombre = () => {};
+  let filAffiche = 1, sombre = null, surSombre = () => {}, bord = '#FFC83D'; // bord : couleur unie tout en haut de la scène, reprise autour de l'encoche
   const grains = [], textes = [], pile = { n: -1, cv: null };
   let etoiles = [], flotte = [], agrafes = [], decor = [];
 
@@ -64,7 +64,7 @@
   // Voile du haut de la scène : le compteur reste lisible quel que soit le ciel, et ce qui passe derrière lui s'efface.
   function voiler(ciel, dt) {
     const l = luminance(ciel), b = l < (sombre ? 0.36 : 0.32); fondSombre(b); voile += ((b ? borne((l - 0.05) / 0.1, 0, 1) : 0) - voile) * Math.min(1, dt * 8);
-    const y = haut + (CP + 26) / E, g = c.createLinearGradient(0, 0, 0, y), q = hex(mele(ciel, '#1D1230', voile * 0.72)), k = 'rgba(' + q.join(',') + ','; g.addColorStop(0, k + '.82)'); g.addColorStop(borne((haut + (CP - 4) / E) / y, 0, 1), k + '.82)'); g.addColorStop(1, k + '0)'); c.fillStyle = g; c.fillRect(0, 0, W, y);
+    const y = haut + (CP + 26) / E, g = c.createLinearGradient(0, 0, 0, y), q = hex(mele(ciel, '#1D1230', voile * 0.72)), k = 'rgba(' + q.join(',') + ','; bord = mele(ciel, mele(ciel, '#1D1230', voile * 0.72), 0.82); g.addColorStop(0, k + '.82)'); g.addColorStop(borne((haut + (CP - 4) / E) / y, 0, 1), k + '.82)'); g.addColorStop(1, k + '0)'); c.fillStyle = g; c.fillRect(0, 0, W, y);
   }
   function fondSombre(b) { if (b !== sombre) { sombre = b; surSombre(b); } }
 
@@ -95,8 +95,8 @@
   function poste() { if (!cote) return { cx: W / 2, bx: Math.max(44, W * 0.135), ox: Math.min(W - 46, W * 0.865) }; const bx = cote / E + Math.max(0, W - cote / E - ENS) / 2 + 34; return { bx, cx: bx + 131, ox: bx + 263 }; }
   function atelier(s, dt) {
     const b = sol1(), { cx, bx, ox } = poste(), cap = M.capacite(s), plein = s.fil >= 1;
-    fondSombre(false);
-    rect(0, 0, W, H, '#FFC83D');
+    fondSombre(false); bord = '#FFC83D';
+    rect(0, 0, W, H, bord);
     rond(cx, b - 50, cote ? 104 : Math.min(W * 0.4, 150), '#FFD66B');
     // Presses XXL
     if (s.mega > 0) grosse(cx + Math.min(88, W * 0.225), b, 1, plein); if (s.mega > 4) grosse(cx - Math.min(86, W * 0.22), b, 0, plein);
@@ -221,8 +221,9 @@
   /* ---------- Phase 3 : le cosmos ---------- */
   function cosmos(s, dt) {
     const K = s.cosmos, p = borne(L10(K.explore) / L10(M.C.UNIVERS), 0, 1), zone = H - haut, cy = haut + zone * 0.6;
-    fondSombre(true); rect(0, 0, W, H, '#1D1230');
+    fondSombre(true); bord = '#1D1230'; rect(0, 0, W, H, bord);
     rond(W * 0.12, H * 0.95, W * 0.5, '#251840'); rond(W * 0.98, H * 0.25, W * 0.36, '#2A1A45'); rond(W * 0.9, H * 0.18, W * 0.2, '#332052');
+    const yb = haut + CP / E, g = c.createLinearGradient(0, 0, 0, yb); g.addColorStop(0, bord); g.addColorStop(borne((haut + 6 / E) / yb, 0, 1), bord); g.addColorStop(1, 'rgba(29,18,48,0)'); c.fillStyle = g; c.fillRect(0, 0, W, yb); // les nébuleuses s'effacent vers le haut : aucune couture sous l'encoche
     const conv = Math.pow(p, 1.6) * etoiles.length;
     etoiles.forEach((e, i) => {
       const x = ((e.x + T * 0.0016 * e.r) % 1) * W, y = e.y * H; if (sousTexte(x, y)) return;
@@ -268,7 +269,7 @@
   /* ---------- Fin : le vide, puis les derniers trombones ---------- */
   let finale = 1;
   function vide(s, dt) {
-    fondSombre(false); rect(0, 0, W, H, '#FFFFFF'); const cy = haut + (H - haut) * 0.62, h = Math.min(150, (H - haut) * 0.5);
+    fondSombre(false); bord = '#FFFFFF'; rect(0, 0, W, H, bord); const cy = haut + (H - haut) * 0.62, h = Math.min(150, (H - haut) * 0.5);
     if (finale < 1) finale = Math.min(1, finale + dt * 3.2);
     const fait = s.fin === 18; if (fait || finale < 1) trombone(c, W / 2, cy, h, '#8C98A6', '#5F6A77', '#EEF2F6', fait ? 1 : finale); else trombone(c, W / 2, cy, h, '#E9EBEE');
   }
@@ -308,6 +309,7 @@
     if (e.type === 'terreFinie' || e.type === 'univers') secousse = 0.8;
   }
   function taille() {
+    if (!cv) return; // appelée aussi au changement de mode, avant le premier dessin
     const r = cv.getBoundingClientRect(); if (!r.width || !r.height) return;
     const d = Math.min(3, racine.devicePixelRatio || 1); if (r.width === WR && r.height === HR && d === D) return;
     if (d !== D) for (const k in cache) delete cache[k];
@@ -321,5 +323,5 @@
     if (racine.ResizeObserver) { const ro = new ResizeObserver(taille); ro.observe(cv); } else racine.addEventListener('resize', taille);
   }
   function reinit() { planete = 0; issue = null; vueB = 0; grains.length = textes.length = 0; flotte = []; agrafes = []; plie = finale = 1; pile.n = -1; sombre = null; }
-  TT.Scene = { cote: () => cote, demarrer, dessiner, toucher, evenement, taille, reinit, trombone, marge: (h, fin) => { hautR = h; if (fin > h) CP = fin - h; } };
+  TT.Scene = { cote: () => cote, bord: () => bord, demarrer, dessiner, toucher, evenement, taille, reinit, trombone, marge: (h, fin) => { hautR = h; if (fin > h) CP = fin - h; } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

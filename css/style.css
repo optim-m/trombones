@@ -15,13 +15,16 @@
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
-body { font: 500 16px/1.4 var(--texte); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; background: #1E1B16; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } /* un jeu, pas un texte : sans cela, des appuis rapides à côté d'un bouton ouvrent la loupe et le menu « Copier ». Les champs du code de sauvegarde restent sélectionnables */
+body { font: 500 16px/1.4 var(--texte); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; background: #FFC83D; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } /* un jeu, pas un texte : sans cela, des appuis rapides à côté d'un bouton ouvrent la loupe et le menu « Copier ». Les champs du code de sauvegarde restent sélectionnables */
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: inherit; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 :focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
 h2, h3, p { margin: 0; }
 svg { display: block; }
 
 #app { height: 100%; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); background: var(--fond); color: var(--encre); font-variant-numeric: tabular-nums; }
+
+/* Barre unie de 6 px, tout en haut : l'iPhone en reprend la couleur autour de l'encoche (voir bord() dans interface.js). Il lui faut une vraie hauteur, de plus de 10 px, et toute la largeur : le reste dépasse donc au-dessus de la page. */
+#haut { position: fixed; inset: -8px 0 auto; height: 14px; z-index: 30; pointer-events: none; background-color: #FFC83D; }
 
 /* ---------- Scène ---------- */
 #scene { position: relative; height: calc(env(safe-area-inset-top, 0px) + clamp(114px, 17.4vh, 160px)); overflow: hidden; -webkit-user-select: none; user-select: none; }
@@ -79,7 +82,11 @@ svg { display: block; }
 .btn.clair { background: var(--creux); color: var(--encre); box-shadow: none; }
 [data-phase="3"] .btn.rouge { background: #D93420; }
 [data-phase="3"] .btn[aria-disabled="true"] { background: none; color: var(--doux); box-shadow: inset 0 0 0 2px var(--trait); }
-.btn.rafale { touch-action: none; } /* le doigt qui martèle ne doit pas faire défiler : l'appui serait perdu */
+.btn, .o-b { touch-action: pan-y; } /* défiler depuis un bouton, oui ; pincer, non : deux doigts sur les boutons sont deux appuis */
+.btn.rafale, .martele { touch-action: none; } /* le doigt qui martèle ne doit pas faire défiler : l'appui serait perdu */
+.bat0 { animation: bat0 .11s ease-out; } .bat1 { animation: bat1 .11s ease-out; } @keyframes bat0 { from { transform: translateY(3px) scale(.955); } } @keyframes bat1 { from { transform: translateY(3px) scale(.955); } } /* un battement par appui, visible même quand un autre doigt tient déjà le bouton enfoncé */
+.o-b.enfonce { background: linear-gradient(#595959, #D9D9D9); border-color: #2E2E2E; color: #444444; text-shadow: 0 1px 0 #BFBFBF; } .o-b:is(.bat0, .bat1) { animation: none; }
+.gains { position: absolute; inset: 0; z-index: 2; pointer-events: none; } .gains b { position: absolute; top: -2px; font: 800 19px/1 var(--titre); white-space: nowrap; color: var(--encre); -webkit-text-stroke: 4px var(--carte); paint-order: stroke fill; animation: gain .5s ease-out forwards; } @keyframes gain { from { transform: translate(-50%, 0); } 60% { opacity: 1; } to { transform: translate(-50%, -34px); opacity: 0; } }
 /* Interrupteur natif transparent, qui fait vibrer l'iPhone (voir toucher.js). Il doit garder son apparence et rester affiché, sinon rien ne vibre. */
 .tic { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; z-index: 1; cursor: pointer; touch-action: inherit; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .btn, .projet { isolation: isolate; } /* l'interrupteur ne passe jamais par-dessus un autre bouton */ label.tic { overflow: hidden; } label.tic input { position: absolute; top: 0; left: 0; margin: 0; visibility: hidden; } .sans-tic .tic { display: none; }
@@ -181,7 +188,7 @@ dl { margin: 0; }
 .bat { display: flex; gap: 4px; margin-top: 10px; } .bat i { flex: 1; height: 10px; border-radius: 5px; background: var(--creux); } .bat i.g { background: var(--bon); } .bat i.p { background: var(--vif); }
 
 /* ---------- Onglets ---------- */
-#onglets { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--onglet); padding: 4px 6px calc(env(safe-area-inset-bottom, 0px) * .72 + 4px); }
+#onglets { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--onglet); padding: 4px 6px max(4px, calc(env(safe-area-inset-bottom, 0px) * .53)); } /* le trait de l'écran d'accueil occupe les 13 derniers points : les libellés restent au-dessus, sans grand vide */
 #onglets button { position: relative; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; font-weight: 700; color: var(--doux); border-radius: 14px; }
 #onglets svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 #onglets button[aria-current="true"] { color: var(--action); } [data-phase="2"] #onglets button[aria-current="true"] { color: #1C7C45; }
@@ -220,10 +227,10 @@ claude-share { --claude-color: #FFFFFF; --claude-background: #2456E6; --claude-r
 @media (max-width: 350px), (orientation: landscape) and (max-width: 600px) { .depart li { grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 7px; font-size: 14px; } .coche { width: 20px; height: 20px; font-size: 12px; line-height: 15px; } #carte-chaine .stats { grid-template-columns: auto minmax(0, 1fr); } .rang.entre { flex-wrap: wrap; } .tete .val { font-size: 16px; } .titres { gap: 4px 7px; font-size: 13px; } .titres span:nth-child(4n+2) { white-space: normal; } .seg button { min-width: 38px; padding: 0 6px; font-size: 14px; } .caisse { font-size: 28px; } .ligne { grid-template-columns: 36px minmax(0, 1fr) minmax(94px, auto); gap: 8px; } .ligne > .ico svg { width: 36px; height: 36px; } .btn.plein small { white-space: normal; } #message { font-size: 13px; } .btn { padding-inline: 9px; } .score { grid-template-columns: 96px minmax(0, 1fr) 40px; } }
 /* Écran large ou téléphone couché : la scène à gauche, le jeu à droite */
 @media (min-width: 760px), (orientation: landscape) and (max-height: 520px) {
-  #app { grid-template: minmax(0, 1fr) auto / minmax(220px, 1fr) minmax(0, 440px); }
+  #haut { display: none; } #app { grid-template: minmax(0, 1fr) auto / minmax(220px, 1fr) minmax(0, 440px); }
   #app #scene { grid-row: 1 / 3; height: 100%; } #compteur { padding: calc(env(safe-area-inset-top, 0px) + 8px) 16px 0 max(18px, env(safe-area-inset-left, 0px)); } [data-phase] #compteur { display: block; } #ligne { flex-flow: row wrap; gap: 0 9px; font-size: 15px; line-height: 20px; }
-  #panneau { padding-top: env(safe-area-inset-top, 0px); background: var(--encre); padding-right: env(safe-area-inset-right, 0px); } #contenu { background: var(--fond); } [data-phase="3"] #panneau { background: #120A20; }
-  #message { inset: 0 0 auto; z-index: 1; } #menu { z-index: 2; }
+  #panneau { padding-top: env(safe-area-inset-top, 0px); background: var(--encre); } #contenu { background: var(--fond); padding-right: calc(env(safe-area-inset-right, 0px) + 12px); } #bandeau { padding-right: env(safe-area-inset-right, 0px); } [data-phase="3"] #panneau { background: #120A20; }
+  #message { inset: 0 0 auto; z-index: 1; padding-right: calc(env(safe-area-inset-right, 0px) + 56px); } #menu { z-index: 2; right: calc(env(safe-area-inset-right, 0px) + 4px); }
   #onglets { padding-right: calc(env(safe-area-inset-right, 0px) + 6px); }
 }
 @media (orientation: landscape) and (max-height: 520px) {
@@ -232,7 +239,7 @@ claude-share { --claude-color: #FFFFFF; --claude-background: #2456E6; --claude-r
   #bascule { gap: 8px; padding-top: 12px; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); grid-template-rows: minmax(70px, 1fr); } #bascule canvas { min-height: 70px; } #bascule h2 { font-size: 34px; } #bascule .btn { min-height: 48px; }
   #bascule.p10 { grid-template-rows: auto; } #bascule.p10 canvas { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .envols { display: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } :is(.envols, .gains) { display: none; } }
 .garde { animation: garde .6s steps(1, end); } .garde.longue { animation-duration: 1s; } @keyframes garde { from { opacity: .45; } }
 #feuille .btn small { white-space: normal; text-wrap: balance; }
 .selection { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
@@ -272,7 +279,13 @@ claude-share { --claude-color: #FFFFFF; --claude-background: #2456E6; --claude-r
 [data-mode="original"] .o-choix { flex: 0 1 190px; font: 400 16px/1.2 var(--boutons); color: #000000; min-height: 40px; max-width: 100%; padding: 0 28px 0 9px; border: 1px solid #808080; border-radius: 3px; -webkit-appearance: none; appearance: none; background: #FFFFFF linear-gradient(45deg, transparent 50%, #000000 50%) no-repeat right 15px center / 6px 6px; background-image: linear-gradient(45deg, transparent 50%, #000000 50%), linear-gradient(-45deg, transparent 50%, #000000 50%); background-position: right 14px center, right 9px center; } /* 16 px : au-dessous, l'iPhone agrandit la page quand on ouvre la liste */
 /* Calcul */
 .o-curseur { display: flex; align-items: center; gap: 10px; margin-top: 6px; } .o-curseur input { flex: 1; }
-[data-mode="original"] :is(input, textarea, #feuille textarea) { color: #000000; } [data-mode="original"] input[type="range"]::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: #B3B3B3; box-shadow: inset 0 0 0 1px #808080; } [data-mode="original"] input[type="range"]::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -11.5px; background: linear-gradient(#FFFFFF, #888888); border: 1px solid #1A1A1A; box-shadow: none; } [data-mode="original"] input[type="range"]::-moz-range-track { height: 5px; background: #B3B3B3; } [data-mode="original"] input[type="range"]::-moz-range-thumb { background: linear-gradient(#FFFFFF, #888888); border: 1px solid #1A1A1A; }
+[data-mode="original"] :is(input, textarea, #feuille textarea) { color: #000000; } 
+/* Curseur Travail / Réflexion : la seule couleur de ce mode. L'original laisse le navigateur le dessiner ; ce sont les bleus et les proportions de Chrome, agrandis pour le doigt */
+[data-mode="original"] input[type="range"] { --plein: #0075FF; --plein-bord: #3B75BA; --vide: #EFEFEF; --vide-bord: #B2B2B2; --ici: calc(14px + (100% - 28px) * var(--part, 0)); }
+[data-mode="original"] input[type="range"]:active { --plein: #3793FF; --plein-bord: #6290C6; --vide: #F5F5F5; --vide-bord: #C1C1C1; }
+[data-mode="original"] input[type="range"]::-webkit-slider-runnable-track { box-sizing: border-box; height: 14px; border: 1px solid transparent; border-radius: 7px; background: linear-gradient(90deg, var(--plein) var(--ici), var(--vide) var(--ici)) padding-box, linear-gradient(90deg, var(--plein-bord) var(--ici), var(--vide-bord) var(--ici)) border-box; box-shadow: none; }
+[data-mode="original"] input[type="range"]::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -8px; background: var(--plein); box-shadow: none; }
+[data-mode="original"] input[type="range"]::-moz-range-track { box-sizing: border-box; height: 14px; border: 1px solid var(--vide-bord); border-radius: 7px; background: var(--vide); } [data-mode="original"] input[type="range"]::-moz-range-progress { box-sizing: border-box; height: 14px; border: 1px solid var(--plein-bord); border-radius: 7px; background: var(--plein); } [data-mode="original"] input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; background: var(--plein); }
 .carres { display: grid; grid-template-columns: repeat(10, minmax(0, 28px)); gap: 5px; margin: 7px 0 11px; } .carres b { aspect-ratio: 1; background: #000000; opacity: 0; } .o-b.rafale { touch-action: none; min-width: 108px; }
 /* Projets */
 .o-projets { padding-top: 3px; } .o-projet { display: block; width: 100%; min-height: 64px; margin-bottom: 8px; padding: 9px 12px; background: #C8C8C8; border: 1px solid #000000; color: #000000; font: 400 15px/1.35 var(--bouton); text-align: center; } .o-projet > span { display: block; text-wrap: balance; }
@@ -303,7 +316,7 @@ claude-share { --claude-color: #FFFFFF; --claude-background: #2456E6; --claude-r
 /* Le bandeau qui clignote à la fin de la papeterie : il pousse toute la page vers le bas à chaque éclat */
 #o-eclair { margin: 0; padding: env(safe-area-inset-top, 0px) 0 0; background: #000000; color: #FFFFFF; font: 400 min(17vw, 150px)/1 var(--boutons); white-space: nowrap; overflow: hidden; } #o-eclair[hidden] { display: none; }
 /* Souris : mêmes couleurs de survol que le vrai jeu */
-@media (hover: hover) { [data-mode="original"] :is(.o-b, .o-projet, .o-nom, #tap, .o-zone, h1) { cursor: default; } .o-b:hover:not([aria-disabled="true"], :active), [data-mode="original"] #tap:hover:not([aria-disabled="true"], :active) { border-color: #898989; background: linear-gradient(#F7F7F7, #888888); text-shadow: 0 1px 0 #D4D4D4; } .o-projet:hover:not([aria-disabled="true"]) { border-color: rgba(0, 0, 0, .25); } #brut h1:hover + #o-plier #o-bref { opacity: 1; visibility: visible; transition: opacity 1s; } }
+@media (hover: hover) { [data-mode="original"] input[type="range"]:hover:not(:active) { --plein: #005CC8; --plein-bord: #28568C; --vide: #E5E5E5; --vide-bord: #9A9A9A; } [data-mode="original"] :is(.o-b, .o-projet, .o-nom, #tap, .o-zone, h1) { cursor: default; } .o-b:hover:not([aria-disabled="true"], :active), [data-mode="original"] #tap:hover:not([aria-disabled="true"], :active) { border-color: #898989; background: linear-gradient(#F7F7F7, #888888); text-shadow: 0 1px 0 #D4D4D4; } .o-projet:hover:not([aria-disabled="true"]) { border-color: rgba(0, 0, 0, .25); } #brut h1:hover + #o-plier #o-bref { opacity: 1; visibility: visible; transition: opacity 1s; } }
 @media (max-width: 350px) { [data-mode="original"] #contenu { font-size: 15.5px; } } /* une ligne reste une ligne : les boutons ne bougent pas quand le nombre change d'unité */
 @media (max-height: 640px) { #console > div { height: 51px; } #brut h1 { padding-top: 6px; } }
 @media (orientation: landscape) and (max-height: 520px) { #console > div { height: 34px; } #brut { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; } #brut > :is(#console, #coince, #o-univers) { grid-column: 1 / 3; } #brut h1 { padding: 5px 14px; font-size: 20px; } #o-plier { padding: 4px 14px; } [data-mode="original"] #tap { min-height: 38px; } [data-mode="original"] #onglets button { min-height: 38px; } #o-eclair { font-size: min(17vw, 22vh); } }
