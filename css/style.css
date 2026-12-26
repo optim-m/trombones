@@ -15,7 +15,7 @@
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
-body { font: 500 16px/1.4 var(--texte); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; background: #1E1B16; }
+body { font: 500 16px/1.4 var(--texte); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; background: #1E1B16; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } /* un jeu, pas un texte : sans cela, des appuis rapides à côté d'un bouton ouvrent la loupe et le menu « Copier ». Les champs du code de sauvegarde restent sélectionnables */
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: inherit; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 :focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
 h2, h3, p { margin: 0; }
@@ -201,7 +201,7 @@ dl { margin: 0; }
 #feuille .inter + .note { font-size: 14px; line-height: 1.35; margin: -4px 0 12px; } #feuille .btn + .btn { margin-top: 10px; } #feuille .duo .btn + .btn { margin-top: 0; }
 #fermer { position: sticky; float: right; top: 0; width: 44px; height: 44px; border-radius: 50%; background: #FFF1CB; display: grid; place-items: center; z-index: 1; } #fermer svg { width: 22px; height: 22px; stroke: #1E1B16; stroke-width: 2.8; stroke-linecap: round; }
 #feuille .stats { clear: both; grid-template-columns: fit-content(60%) minmax(0, 1fr); }
-#feuille textarea { width: 100%; height: 92px; border: 2px solid #E3D6B2; border-radius: 12px; padding: 10px; font: 500 16px/1.35 ui-monospace, Menlo, monospace; color: #1E1B16; background: #FFFFFF; resize: none; -webkit-user-select: text; user-select: text; }
+#feuille textarea { width: 100%; height: 92px; border: 2px solid #E3D6B2; border-radius: 12px; padding: 10px; font: 500 16px/1.35 ui-monospace, Menlo, monospace; color: #1E1B16; background: #FFFFFF; resize: none; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 #feuille ul.journal { list-style: none; margin: 0; padding: 0; } .journal li { padding: 8px 0; border-top: 2px solid #F0E3BF; font-size: 15px; line-height: 1.38; } .journal li:first-child { border-top: 0; } .journal time { color: #6A6252; font-weight: 600; margin-right: 8px; } .journal .mal { color: #B92C1B; }
 #feuille .lien { display: flex; align-items: center; width: 100%; min-height: 50px; border-top: 2px solid #F0E3BF; font-weight: 700; font-size: 17px; } .lien::after { content: "›"; margin-left: auto; font: 700 24px/1 var(--titre); color: #6A6252; }
 claude-share { --claude-color: #FFFFFF; --claude-background: #2456E6; --claude-radius: 14px; --claude-height: 48px; --claude-font-family: Figtree, system-ui, sans-serif; }
@@ -239,4 +239,4 @@ claude-share { --claude-color: #FFFFFF; --claude-background: #2456E6; --claude-r
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .envols { display: none; } }
 .garde { animation: garde .6s steps(1, end); } .garde.longue { animation-duration: 1s; } @keyframes garde { from { opacity: .45; } }
 #feuille .btn small { white-space: normal; text-wrap: balance; }
-.selection { -webkit-user-select: text; user-select: text; }
+.selection { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }

@@ -14,10 +14,12 @@
   }
   if (racine.document) ['touchend', 'pointerup', 'click', 'keydown'].forEach(t => racine.document.addEventListener(t, reveiller, { capture: true, passive: true }));
   /* iPhone : le mode Silencieux coupe le son des pages web, sauf si elles se déclarent lecteurs (iOS 16.4 et suivants). En contrepartie, la musique des autres apps se met en pause : c'est donc un réglage, éteint au départ. */
-  const session = racine.navigator && racine.navigator.audioSession;
+  const session = racine.navigator && racine.navigator.audioSession; let declare = null, lecteur = false;
+  /* Pour respecter de nouveau le mode Silencieux, il faut demander « ambient », que Safari applique tout de suite. « auto » le laisse décider plus tard, et le son continuait en silencieux.
+     On compare à notre dernière demande, pas à session.type : après un rechargement il peut dire « auto » alors que l'ancien réglage vaut encore. */
   function declarer() {
-    const t = actif && silencieux ? 'playback' : 'auto'; if (!session || session.type === t) return false;
-    try { session.type = t; } catch (e) { return false; } return true;
+    const t = !actif ? 'auto' : silencieux ? 'playback' : 'ambient'; if (!session || declare === t) return false;
+    try { session.type = t; } catch (e) { return false; } declare = t; if (t === 'playback') lecteur = true; return true;
   }
   if (racine.document) racine.document.addEventListener('visibilitychange', () => { // jeu caché : rendre le son aux autres apps, et ne pas passer pour un lecteur resté en marche. Au retour, réveiller le son sans attendre un doigt relevé
     if (!ctx) return; const p = racine.document.hidden ? silencieux ? ctx.suspend() : null : actif ? ctx.resume() : null; if (p && p.catch) p.catch(() => {});
@@ -32,7 +34,8 @@
   }
   const S = {
     possibleEnSilencieux: !!session,
-    silencieux(b, geste) { silencieux = !!b; if (!declarer() || !ctx) return; const p = ctx.close(); if (p && p.catch) p.catch(() => {}); ctx = null; if (geste) reveiller(); }, // un son déjà ouvert garde parfois son ancien réglage : on le rouvre
+    silencieux(b, geste) { silencieux = !!b; if (!declarer() || !ctx) return; const p = ctx.close(); if (p && p.catch) p.catch(() => {}); ctx = null; if (geste && b) reveiller(); }, // un son déjà ouvert garde parfois son ancien réglage : on le rouvre. Pour revenir au silence, seulement au prochain appui, une fois l'ancien vraiment fermé
+    futLecteur() { return lecteur; }, // le mode Silencieux a été contourné depuis l'ouverture du jeu
     regler(b, geste) { actif = !!b; declarer(); if (actif && geste) reveiller(); if (!actif && ctx) { const p = ctx.suspend(); if (p && p.catch) p.catch(() => {}); } },
     taire(b) { muet = !!b; },
     tap() { const n = Date.now(); if (n - dernier < 35) return; dernier = n; const f = 1500 + Math.random() * 500; note(f, 0.07, 'triangle', 0.045); note(f * 1.5, 0.045, 'sine', 0.02, 0.012); },

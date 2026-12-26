@@ -2,7 +2,7 @@
 (function (racine) {
   'use strict';
   const TT = racine.TT || {}, M = TT.M, J = TT.J, F = TT.F, Scene = TT.Scene, Son = TT.Son, S = TT.S, Toucher = TT.Toucher;
-  const VERSION = '2.7';
+  const VERSION = '2.7.1';
   const $ = id => document.getElementById(id);
   if (!M || !J || !F || !Scene || !Son || !Toucher || !S || !TT.migrer || !TT.JALONS || !TT.JALONS.length) { // un fichier manque (réseau) : ne rien lancer, donc ne rien écrire
     const p = document.createElement('p'), b = document.createElement('button'); p.textContent = 'Le jeu ne s’est pas chargé en entier. Ta partie est intacte.'; b.textContent = 'Recharger'; b.className = 'btn plein'; b.type = 'button'; b.addEventListener('click', () => location.reload());
@@ -623,7 +623,7 @@
   }
   $('menu').addEventListener('click', () => {
     const lien = (t, f) => el('button', { type: 'button', class: 'lien', onclick: f }, t), son = inter('Sons', () => S.options.son, b => { S.option('son', b); Son.regler(b, true); if (b) setTimeout(() => Son.achat(), 150); montrer(sil, b); }); son.maj();
-    const interSil = inter('Sons même en mode Silencieux', () => S.options.silencieux, b => { S.option('silencieux', b); Son.silencieux(b, true); if (b) setTimeout(() => Son.achat(), 250); }), sil = el('div', null, interSil, el('p', { class: 'note' }, 'La musique de tes autres apps se met alors en pause.')); interSil.maj(); montrer(sil, S.options.son);
+    const interSil = inter('Sons même en mode Silencieux', () => S.options.silencieux, b => { S.option('silencieux', b); Son.silencieux(b, true); if (b) setTimeout(() => Son.achat(), 250); direSil(); }), nSil = el('p', { class: 'note' }), sil = el('div', null, interSil, nSil), direSil = () => txt(nSil, !S.options.silencieux && Son.futLecteur() ? 'Encore du son en silencieux ? Ferme complètement le jeu, puis rouvre-le.' : 'La musique de tes autres apps se met alors en pause.'); direSil(); interSil.maj(); montrer(sil, S.options.son);
     const interVib = inter('Vibrations', () => S.options.vibre, b => { S.option('vibre', b); Toucher.regler(b); if (b) Toucher.coup(20); }), vib = el('div', null, interVib, Toucher.iphone ? el('p', { class: 'note' }, 'Rien ne vibre ? Ouvre Réglages, « Sons et vibrations », et active les vibrations du système.') : null); interVib.maj();
     const e = S.etat, etat = !e.local && e.nuage !== 'ok' ? 'Attention : ce navigateur refuse d’enregistrer la partie. Garde un code de sauvegarde.' : 'Partie enregistrée automatiquement' + (e.nuage === 'ok' ? ', et copiée sur ton compte Claude.' : ' sur cet appareil.' + (e.nuage === 'erreur' ? ' Ton compte ne répond pas : la copie en ligne attend.' : ''));
     feuille('Menu', [el('p', { class: 'note' + (!e.local && e.nuage !== 'ok' ? ' mal' : '') }, etat), choix ? lien('Choisir entre tes deux parties', () => choix()) : null, lien('Mode de jeu : ' + (s.aides ? 'Avec aides' : 'Original'), pMode), son, s.aides && Son.possibleEnSilencieux ? sil : null, s.aides && Toucher.possible ? vib : null, lien('Comment jouer', pAide), lien('Journal', pJournal), lien('Statistiques', pStats), lien('Sauvegarder ou transférer la partie', pSauvegarde), lien('Recommencer à zéro', pZero), el('claude-share', { style: 'margin-top:16px;display:block' }),
@@ -718,6 +718,13 @@
   tap.addEventListener('click', e => { if (e.detail === 0) { const r = tap.getBoundingClientRect(); appui(r.width / 2, r.height * 0.6); } }); // clavier et lecteur d'écran
   tap.addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('gesturestart', e => e.preventDefault());
+  /* La loupe de Safari s'ouvre quand un doigt se repose juste après un appui rapide, même sur du texte non sélectionnable : aucun style ne l'en empêche.
+     Dans la demi-seconde qui suit un appui, un second doigt posé tout près mais à côté des boutons est donc ignoré. Le reste du temps rien n'est retenu, et un défilement en cours passe toujours. */
+  { let d = null, defile = 0, retrait = 0; const JOUABLE = 'button, input, textarea, summary, a, claude-share, .selection';
+    const garde = e => { const t = e.changedTouches[0]; if (d && d.fin && e.touches.length === 1 && e.cancelable && Date.now() - d.fin < 500 && Date.now() - defile > 700 && Math.hypot(t.clientX - d.x, t.clientY - d.y) < 80 && !(e.target.closest && e.target.closest(JOUABLE))) e.preventDefault(); };
+    document.addEventListener('scroll', () => { defile = Date.now(); }, { capture: true, passive: true });
+    document.addEventListener('touchend', e => { const t = e.changedTouches[0]; if (!d || e.touches.length || Date.now() - d.t > 400 || Math.hypot(t.clientX - d.x, t.clientY - d.y) > 12) { d = null; return; } d.fin = Date.now(); clearTimeout(retrait); document.addEventListener('touchstart', garde, { capture: true, passive: false }); retrait = setTimeout(() => document.removeEventListener('touchstart', garde, true), 520); }, { capture: true, passive: true });
+    document.addEventListener('touchstart', e => { const t = e.changedTouches[0]; d = { t: Date.now(), x: t.clientX, y: t.clientY, fin: 0 }; }, { passive: true }); } // après « garde », qui écoute avant lui
 
   /* ---------- Boucle ---------- */
   let avant = 0, tMaj = 0, tSauve = 0;
