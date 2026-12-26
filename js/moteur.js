@@ -815,7 +815,7 @@
     return r;
   }
 
-  const M = { C, STRATS, TOUTES, COUPS, MACHINES, REGLAGES, RISQUES, ABSENCE, BL, BH, neuf, neufTerre, neufCosmos, avancer, tic, absence, taper, changerPrix, demande, ventes, capacite, prixJuste, prixAutoOuvert, contreOuvert, contreEtat, repartition, repartir, tourDeMain, peutConvertir, convertir, changerMode, impasse, PAPIER, acheterBobine, coutAuto, coutMega, coutPub, lot, acheter1,
+  const M = { C, PUCES_FIN, STRATS, TOUTES, COUPS, MACHINES, REGLAGES, RISQUES, ABSENCE, BL, BH, neuf, neufTerre, neufCosmos, avancer, tic, absence, taper, changerPrix, demande, ventes, capacite, prixJuste, prixAutoOuvert, contreOuvert, contreEtat, repartition, repartir, tourDeMain, peutConvertir, convertir, changerMode, impasse, PAPIER, acheterBobine, coutAuto, coutMega, coutPub, lot, acheter1,
     pointsLibres, opsMax, opsParSec, creaParSec, vitesseCrea, payerOps, compterOps, investirPoint, puce, quantSomme, quantGain, quantNet, quantique, coutPuce,
     titresVal, portefeuille, bourseCout, placer, retirer, bourseAmeliorer, duelNouveau, duelLancer, attendreOps, creaMoyenne,
     coutMachine, maxMachine, acheterMachine, machineOuverte, demonter, solProd, conso, energieMax, ardeur, debit, goulot, drones, essaimEtat, donParTic, synchroniser, distraire,

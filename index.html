@@ -17,9 +17,16 @@
 </head>
 <body>
 <div id="app" data-phase="1">
+  <header id="brut" hidden>
+    <div id="console"><div><p><i>.</i><span></span></p><p><i>.</i><span></span></p><p><i>.</i><span></span></p><p><i>.</i><span></span></p><p class="courante" aria-live="polite"><i>&gt;</i><em><span></span><b aria-hidden="true">|</b></em></p></div></div>
+    <button id="coince" type="button" hidden></button>
+    <p id="o-univers" hidden></p>
+    <h1>Trombones : <span id="o-nb">0</span></h1>
+    <p id="o-plier"><span id="o-bref"></span></p>
+  </header>
   <section id="scene" aria-label="Atelier">
     <canvas id="toile" aria-hidden="true"></canvas>
-    <button id="tap" type="button" aria-label="Plier un trombone"></button>
+    <button id="tap" type="button" aria-label="Plier un trombone"><span>Plier un trombone</span></button>
     <div id="compteur">
       <p id="nb">0</p>
       <p id="ligne"><span id="unite">trombone</span><span id="cadence"></span></p>
@@ -49,6 +56,7 @@
 <script src="js/son.js"></script>
 <script src="js/toucher.js"></script>
 <script src="js/sauvegarde.js"></script>
+<script src="js/original.js"></script>
 <script src="js/interface.js"></script>
 </body>
 </html>

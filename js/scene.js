@@ -238,7 +238,7 @@
     const n = K.N < 1 ? 0 : Math.min(calme ? 26 : 74, Math.round(2 + 1.9 * L10(K.N)));
     while (flotte.length < n) flotte.push({ x: W / 2, y: cy, a: 0, k: flotte.length, f: 0 });
     flotte.length = n;
-    const cbt = K.A >= 1000 && (s.aides || K.nBat > 0), B = M.bataille(s), sous = (CP + 10) / E, fl = 1 - vueB; vueB = borne(vueB + (B ? dt : -dt) * 3, 0, 1); const cyF = haut + (sous + zone - 12 / E) / 2, hF = Math.max(20, (zone - 12 / E - sous) / 2); // la flotte reste entre le compteur et le bas
+    const cbt = K.A >= 1000, B = M.bataille(s), sous = (CP + 10) / E, fl = 1 - vueB; vueB = borne(vueB + (B ? dt : -dt) * 3, 0, 1); const cyF = haut + (sous + zone - 12 / E) / 2, hF = Math.max(20, (zone - 12 / E - sous) / 2); // la flotte reste entre le compteur et le bas
     flotte.forEach((v, i) => {
       const w = 0.22 + hasard(i) * 0.2, R1 = W * (0.12 + 0.3 * hasard(i * 3)), R2 = hF * (0.3 + 0.7 * hasard(i * 7));
       const tx = W * (cbt ? 0.4 : 0.5) + cos(T * w + i * 2.4) * R1, ty = cyF + sin(T * w * 1.3 + i * 1.7) * R2, dx = tx - v.x, dy = ty - v.y;
@@ -262,7 +262,7 @@
       const x = 12 + v.x * ex, y = y0 + 6 + v.y * ey;
       if (v.ok) poser(v.c ? b : a, x, y, Math.atan2(v.vy, v.vx) + PI / 2); else if (v.mort < 14) { c.globalAlpha = vueB * (1 - v.mort / 14); rond(x, y, 2 + v.mort * 0.45, v.c ? '#FF7A5C' : '#FFD25E'); c.globalAlpha = vueB; }
     }
-    c.font = '700 ' + 13 / E + 'px Figtree, system-ui, sans-serif'; c.textAlign = 'right'; const nom = B.nom + (s.aides ? '' : ', 1 pour ' + TT.F.court(B.u)), l = Math.min(c.measureText(nom).width, W - 28 / E); rect(W - l - 22 / E, y1 - 12 / E, l + 16 / E, 18 / E, 'rgba(29,18,48,.78)', 6 / E); c.fillStyle = '#DCD0EE'; c.fillText(nom, W - 14 / E, y1 + 2 / E, W - 28 / E); c.globalAlpha = 1;
+    c.font = '700 ' + 13 / E + 'px Figtree, system-ui, sans-serif'; c.textAlign = 'right'; const nom = B.nom, l = Math.min(c.measureText(nom).width, W - 28 / E); rect(W - l - 22 / E, y1 - 12 / E, l + 16 / E, 18 / E, 'rgba(29,18,48,.78)', 6 / E); c.fillStyle = '#DCD0EE'; c.fillText(nom, W - 14 / E, y1 + 2 / E, W - 28 / E); c.globalAlpha = 1;
   }
 
   /* ---------- Fin : le vide, puis les derniers trombones ---------- */
@@ -300,7 +300,7 @@
   }
   function rondeOnde(x, y) { grain({ x, y, r: 6, c: 'rgba(255,255,255,.45)', vie: 0.35, gonfle: 3.4 }); for (let i = 0; i < (calme ? 0 : 3); i++) grain({ im: lutin('jaune', 14), x, y, vx: (Math.random() - 0.5) * 160, vy: -60 - Math.random() * 90, g: 260, va: 7, vie: 0.7 }); }
   function evenement(e, s) {
-    if (e.type === 'bataille') issue = { t: 1.4, x: (s.aides || s.fait.noms ? e.gagne ? 'Victoire' : 'Défaite' : '') + (e.h ? ' : honneur ' + (e.h > 0 ? '+' : '−') + Math.abs(e.h) : ''), c: e.gagne ? '#7FE0A6' : '#FF8B70' };
+    if (e.type === 'bataille') issue = { t: 1.4, x: (e.gagne ? 'Victoire' : 'Défaite') + (e.h ? ' : honneur ' + (e.h > 0 ? '+' : '−') + Math.abs(e.h) : ''), c: e.gagne ? '#7FE0A6' : '#FF8B70' };
     if (e.type === 'demonte' && e.quoi === 'flotte') { flotte = []; agrafes = []; }
     if (e.type === 'phase') { planete = 0; issue = null; flotte = []; agrafes = []; grains.length = 0; secousse = 0.8; }
     if (e.type === 'sonde') grain({ im: lutin('blanc', 21), x: W / 2, y: H, vy: -320, vie: 0.9 });
