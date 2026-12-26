@@ -2,7 +2,7 @@
 (function (racine) {
   'use strict';
   const TT = racine.TT || {}, M = TT.M, J = TT.J, F = TT.F, Scene = TT.Scene, Son = TT.Son, S = TT.S, Toucher = TT.Toucher;
-  const VERSION = '2.8';
+  const VERSION = '2.8.1';
   const $ = id => document.getElementById(id);
   if (!M || !J || !F || !Scene || !Son || !Toucher || !S || !TT.migrer || !TT.original || !TT.JALONS || !TT.JALONS.length) { // un fichier manque (réseau) : ne rien lancer, donc ne rien écrire
     const p = document.createElement('p'), b = document.createElement('button'); p.textContent = 'Le jeu ne s’est pas chargé en entier. Ta partie est intacte.'; b.textContent = 'Recharger'; b.className = 'btn plein'; b.type = 'button'; b.addEventListener('click', () => location.reload());
@@ -576,7 +576,7 @@
   /* ---------- Bascule entre les phases ---------- */
   let suspendu = false; // l'écran final arrête le temps ; ceux qui ouvrent la Terre et l'espace le laissent courir, comme dans l'original
   function bascule(n) {
-    if (!s.aides && n < 10) { if (n === 2) avertir(); return; } // l'original n'annonce ni l'une ni l'autre : un écran qui clignote à la fin de la papeterie, un message de la console pour l'espace
+    if (!s.aides && n < 10) { if (n === 2) eclairer(); return; } // l'original n'annonce ni l'une ni l'autre : un écran qui clignote à la fin de la papeterie, un message de la console pour l'espace
     const b = $('bascule'), cv = el('canvas', { 'aria-hidden': 'true' }), x = { 2: ['Tout accepté.', 'Huit milliards de signatures en quatre secondes. Personne n’a lu la clause 48 712 : elle te cède la Terre, et tous les trombones déjà vendus.', 'Se mettre au travail'], 3: ['Terre rangée.', 'Près de six quadrilliards de trombones, parfaitement triés. Au-dessus, le ciel est encore en désordre.', 'Décoller'], 10: ['Consigne exécutée.', 'Toute la matière de l’univers tient maintenant des feuilles qui n’existent plus.', 'Copier mon résultat'] }[n];
     b.className = 'p' + n; const res = resultat(), msg = el('span', { class: 'note', role: 'status' });
     const agir = n === 10 ? () => { copier(res.texte, msg, res.texte); } : () => { fermerBascule(); maj(true); };
@@ -587,20 +587,15 @@
     go.focus({ preventScroll: true });
   }
   function fermerBascule() { clearInterval(eclairs); eclairs = 0; $('bascule').hidden = true; $('bascule').style.visibility = ''; suspendu = false; app.inert = false; }
-  /* Mode « Original » : l'écran qui clignote à la fin de la papeterie. Seize éclairs par seconde peuvent déclencher une crise d'épilepsie : rien ne clignote sans que le joueur l'ait demandé, et jamais quand l'appareil demande moins d'animations. */
+  /* Mode « Original » : l'écran qui clignote à la fin de la papeterie part sans prévenir, comme dans l'original (demande du 26/12). Seize éclairs par seconde peuvent déclencher une crise d'épilepsie : deux protections muettes restent, un appui arrête tout et rien ne clignote si l'appareil demande moins d'animations. */
   let eclairs = 0; const calme = racine.matchMedia ? racine.matchMedia('(prefers-reduced-motion: reduce)') : null;
-  function avertir() {
-    if (calme && calme.matches) return; const b = $('bascule'), passer = el('button', { type: 'button', class: 'btn plein garde', onclick: lu(600, () => { fermerBascule(); maj(true); }) }, 'Passer l’effet');
-    b.className = 'alerte'; b.replaceChildren(el('h2', { id: 'bascule-titre' }, 'Attention, écran clignotant'), el('p', null, 'Comme dans le jeu original, tout l’écran va clignoter en noir et blanc, seize fois par seconde, pendant quatre secondes.'), el('p', null, 'Ces éclairs peuvent déclencher une crise chez les personnes photosensibles ou épileptiques. Au moindre doute, passe l’effet : tu ne perds rien.'), passer, el('button', { type: 'button', class: 'btn plein garde', onclick: lu(600, eclairer) }, 'Voir l’effet'));
-    b.hidden = false; suspendu = false; ouverte = Date.now(); app.inert = true; fermerFeuille(); passer.focus({ preventScroll: true });
-  }
-  function eclairer() { // 120 bascules à 32 ms, avec les mêmes changements de texte que l'original ; un appui arrête tout
-    const b = $('bascule'), t = el('p', { id: 'bascule-titre' }), dire = (...l) => t.replaceChildren(...l.flatMap(x => [x, document.createElement('br')])); let k = 0, vu = false; b.className = 'eclair'; b.replaceChildren(t); dire('J’accepte'); b.style.visibility = 'hidden';
-    clearInterval(eclairs); eclairs = setInterval(() => {
+  function eclairer() { // 120 bascules à 32 ms, avec les mêmes changements de texte que l'original
+    if (calme && calme.matches) return; const b = $('bascule'), t = el('p', { id: 'bascule-titre' }), dire = (...l) => t.replaceChildren(...l.flatMap(x => [x, document.createElement('br')])); let k = 0, vu = false; b.className = 'eclair'; b.replaceChildren(t); dire('J’accepte'); b.style.visibility = 'hidden';
+    b.hidden = false; suspendu = false; ouverte = Date.now(); app.inert = true; fermerFeuille(); clearInterval(eclairs); eclairs = setInterval(() => {
       k++; if (k === 6) dire('J’accepte'); else if (k === 31) dire('', '', '', 'J’accepte'); else if (k === 46) dire('', 'J’accepte'); else if (k === 56) dire('J’accepte', 'toutes', 'les', 'conditions'); if (k >= 120 || document.hidden) { fermerBascule(); maj(true); return; } vu = !vu; b.style.visibility = vu ? 'visible' : 'hidden';
     }, 32);
   }
-  document.addEventListener('pointerdown', () => { if (eclairs) { fermerBascule(); maj(true); } }, true);
+  document.addEventListener('pointerdown', () => { if (eclairs && Date.now() - ouverte > 600) { fermerBascule(); maj(true); } }, true);
   const modeJoue = () => s.aides ? 'Avec aides' : s.aidee ? 'Original, aidé un moment' : 'Original';
   function resultat() {
     const l = F.long(s.clips), lignesR = [['Trombones', l.n + ' ' + l.u], ['Temps de jeu', F.duree(s.finA || s.tReel)], ['Appuis', F.court(s.taps)], ['Univers', 'n° ' + s.univers.n], ['Mode', modeJoue()]], dl = el('dl', { class: 'stats' }); lignesR.forEach(([a, b]) => dl.append(el('dt', null, a), el('dd', null, b)));
@@ -652,7 +647,7 @@
   function pMode() { // choisir un mode montre ce qu'il change ; il ne s'applique qu'avec le bouton
     let choisi = s.aides; const li = t => el('li', null, t), texte = (intro, l) => el('div', null, el('p', { class: 'haut' }, intro), el('ul', { class: 'liste' }, l.map(li)));
     const T = new Map([[true, texte('Les prix, les projets et les vitesses sont ceux du jeu original. S’y ajoutent des coups de main :', ['Papeterie : prix automatique dès 25 plieuses, tour de main dès 5, processeur changé en mémoire.', 'Terre : contremaître qui achète les machines et les centrales, coup de collier quand tu touches la scène, au moins 45 de mémoire à l’arrivée, et une carte qui guide le départ.', 'Espace : bouton « Répartir pour moi » et avis sur la flotte.', 'Calcul : récolte quantique en continu tant que ton doigt reste posé, sans jamais récolter à perte.', 'Tournois : points en direct, et attente d’une mémoire pleine si tu veux.', 'Partout : objectif en haut, conseils et délais, gain quantique affiché, appui long, achats par 10, 100 ou « Max ».', 'Sur téléphone : vibrations, et sons même en mode Silencieux si tu veux.', 'La partie continue quand tu fermes le jeu.'])],
-      [false, texte('Le jeu d’Universal Paperclips, sans rien ajouter :', ['Ses écrans en noir, blanc et gris, avec sa console : ni scène dessinée, ni objectif, ni conseil, ni son, ni vibration.', 'Un appui, un achat. La récolte quantique ne dit ce qu’elle a donné qu’après l’appui.', 'Rien n’avance quand tu fermes le jeu ou que l’écran s’éteint.', 'Une partie mal engagée peut rester bloquée pour de bon, comme dans l’original. Le jeu te le dira et te proposera les aides.'])]]);
+      [false, texte('Le jeu d’Universal Paperclips, sans rien ajouter :', ['Ses écrans en noir, blanc et gris, avec sa console : ni scène dessinée, ni objectif, ni conseil, ni son, ni vibration.', 'Un appui, un achat. La récolte quantique ne dit ce qu’elle a donné qu’après l’appui.', 'Rien n’avance quand tu fermes le jeu ou que l’écran s’éteint.', 'Une partie mal engagée peut rester bloquée pour de bon, comme dans l’original. Le jeu te le dira et te proposera les aides.', 'Ce mode contient des flashs lumineux rapides. « Réduire les animations », dans les réglages de l’iPhone, les retire.'])]]);
     const go = el('button', { type: 'button', class: 'btn plein haut', onclick: () => { fermerFeuille(); changerMode(choisi); } }), seg = segments([[false, 'Original'], [true, 'Avec aides']], () => choisi, v => { choisi = v; dire(); }, 'large', 'Mode de jeu');
     const dire = () => { seg.maj(); T.forEach((n, v) => { n.style.visibility = v === choisi ? '' : 'hidden'; }); txt(go, 'Jouer en mode « ' + (choisi ? 'Avec aides' : 'Original') + ' »'); };
     dire(); feuille('Mode de jeu', [seg, el('div', { class: 'superpose' }, ...T.values()), el('p', { class: 'note haut' }, 'Tu changes de mode quand tu veux, sans perdre ta partie. Ce que les aides ont déjà rapporté reste acquis.'), go]);
